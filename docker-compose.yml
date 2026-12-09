@@ -1,0 +1,17 @@
+services:
+  kodi-stock:
+    build: .
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      NODE_ENV: production
+      HOSTNAME: 0.0.0.0
+      PORT: "3000"
+      DATABASE_URL: file:/data/app.db
+      SESSION_SECRET: replace-with-a-random-string-of-at-least-32-characters
+    volumes:
+      - kodi-data:/data
+
+volumes:
+  kodi-data:
