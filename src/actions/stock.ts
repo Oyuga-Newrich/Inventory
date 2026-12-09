@@ -1,0 +1,322 @@
+"use server";
+
+import { runAction } from "@/lib/action";
+import { AppError } from "@/lib/errors";
+import {
+  deltaFrom,
+  idFrom,
+  installedListQuery,
+  noteFrom,
+  parseSerialList,
+  quantitiesFrom,
+  quantityFrom,
+  returnPath,
+  serialIdsFrom,
+} from "@/lib/form";
+import { requireRole, type CurrentUser } from "@/lib/session";
+import {
+  adjustStock,
+  finishTesting,
+  installHotspot,
+  installStock,
+  issueStock,
+  receiveStock,
+  retireSerial,
+  retrieveToVehicle,
+  returnFromVehicle,
+  returnInstalled,
+  takeForTesting,
+  transferStock,
+  upgradeSite,
+} from "@/lib/stock";
+
+function assignedVehicle(user: CurrentUser) {
+  if (user.role !== "TECHNICIAN") return null;
+  if (!user.activeVehicleId) throw new AppError("Choose the car you are in today.");
+  return user.activeVehicleId;
+}
+
+export async function receiveAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/receive");
+  await runAction(returnTo, async () => {
+    const productId = idFrom(formData, "productId", "Product");
+    const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
+    const tracking = String(formData.get("tracking") ?? "");
+    const note = noteFrom(formData);
+    const serials = tracking === "SERIAL" ? parseSerialList(String(formData.get("serials") ?? "")) : [];
+    const quantity = tracking === "QUANTITY" ? quantityFrom(formData) : null;
+    const result = await receiveStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      productId,
+      warehouseId,
+      serials,
+      quantity,
+      note,
+    });
+    if (tracking !== "SERIAL") return `Received ${quantity}`;
+    const received = result.added === 1 ? "Received 1 unit." : `Received ${result.added} units.`;
+    const skipped =
+      result.skipped.length === 0
+        ? ""
+        : result.skipped.length === 1
+          ? `Skipped ${result.skipped[0]}, already in the company.`
+          : `Skipped ${result.skipped.length} already in the company.`;
+    if (result.added === 0) return skipped;
+    return skipped ? `${received} ${skipped}` : received;
+  });
+}
+
+export async function issueAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/issue");
+  await runAction(returnTo, async () => {
+    const productId = idFrom(formData, "productId", "Product");
+    const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
+    const vehicleId = assignedVehicle(user) ?? idFrom(formData, "vehicleId", "Vehicle");
+    const tracking = String(formData.get("tracking") ?? "");
+    const note = noteFrom(formData);
+    const serialIds = tracking === "SERIAL" ? serialIdsFrom(formData) : [];
+    const quantity = tracking === "QUANTITY" ? quantityFrom(formData) : null;
+    await issueStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      productId,
+      warehouseId,
+      vehicleId,
+      serialIds,
+      quantity,
+      note,
+    });
+    return "Issued to the vehicle. This movement is recorded against your name.";
+  });
+}
+
+export async function installAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only use equipment from the car you are in.");
+    }
+    await installStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      vehicleId,
+      siteId: idFrom(formData, "siteId", "Customer site"),
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Installed at the customer site. This is recorded against your name.";
+  });
+}
+
+export async function takeForTestingAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only use equipment from the car you are in.");
+    }
+    await takeForTesting({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      vehicleId,
+      serialIds: serialIdsFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Taken for testing. It stays on the car until the test is finished.";
+  });
+}
+
+export async function finishTestingAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only finish a test for equipment on the car you are in.");
+    }
+    await finishTesting({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      vehicleId,
+      serialIds: serialIdsFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Testing finished. The unit is available on the car again.";
+  });
+}
+
+export async function installHotspotAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only use equipment from the car you are in.");
+    }
+    await installHotspot({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      vehicleId,
+      hotspotId: idFrom(formData, "hotspotId", "Hotspot"),
+      serialIds: serialIdsFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Installed at the hotspot. It is not tied to a customer.";
+  });
+}
+
+export async function upgradeAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/installed");
+  const query = returnTo === "/installed" ? installedListQuery(formData) : undefined;
+  await runAction(
+    returnTo,
+    async () => {
+      const assigned = assignedVehicle(user);
+      await upgradeSite({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        installedSerialId: idFrom(formData, "serialId", "Installed unit"),
+        replacementSerialId: idFrom(formData, "replacementId", "Replacement"),
+        vehicleId: assigned ?? undefined,
+        note: noteFrom(formData),
+      });
+      return "Site upgraded. The old unit is back on the car.";
+    },
+    query,
+  );
+}
+
+export async function retrieveAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/installed");
+  const query = returnTo === "/installed" ? installedListQuery(formData) : undefined;
+  await runAction(
+    returnTo,
+    async () => {
+      const assigned = assignedVehicle(user);
+      const vehicleId = assigned ?? idFrom(formData, "vehicleId", "Vehicle");
+      await retrieveToVehicle({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        vehicleId,
+        serialIds: serialIdsFrom(formData),
+        note: noteFrom(formData),
+      });
+      return "Retrieved onto the car. Return it to the warehouse when it is back at the store.";
+    },
+    query,
+  );
+}
+
+export async function transferAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const fromVehicleId = idFrom(formData, "fromVehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && fromVehicleId !== assigned) {
+      throw new AppError("You can only move equipment from the car you are in.");
+    }
+    await transferStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      fromVehicleId,
+      toVehicleId: idFrom(formData, "toVehicleId", "Destination vehicle"),
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Moved to the other vehicle. This transfer is recorded against your name.";
+  });
+}
+
+export async function returnVehicleAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/returns");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only return equipment from the car you are in.");
+    }
+    await returnFromVehicle({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      vehicleId,
+      warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Returned to the warehouse. This movement is recorded against your name.";
+  });
+}
+
+export async function returnInstalledAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/installed");
+  const serialIds = serialIdsFrom(formData);
+  await runAction(
+    returnTo,
+    async () => {
+      await returnInstalled({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
+        serialIds,
+        note: noteFrom(formData),
+      });
+      return serialIds.length === 1
+        ? "Installed unit returned to the warehouse"
+        : `${serialIds.length} installed units returned to the warehouse`;
+    },
+    installedListQuery(formData),
+  );
+}
+
+export async function adjustAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/warehouses");
+  await runAction(returnTo, async () => {
+    const delta = deltaFrom(formData);
+    await adjustStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
+      productId: idFrom(formData, "productId", "Product"),
+      delta,
+      note: noteFrom(formData),
+    });
+    return delta > 0 ? `Added ${delta}` : `Removed ${Math.abs(delta)}`;
+  });
+}
+
+export async function retireAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/warehouses");
+  const query = returnTo === "/installed" ? installedListQuery(formData) : undefined;
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm that this unit should be retired");
+    }
+    await retireSerial({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      serialId: idFrom(formData, "serialId", "Serial unit"),
+      note: noteFrom(formData),
+    });
+    return "Unit retired";
+  }, query);
+}

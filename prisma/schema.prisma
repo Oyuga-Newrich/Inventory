@@ -1,0 +1,250 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model Organization {
+  id        String   @id @default(cuid())
+  name      String
+  plan      String   @default("trial")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users      User[]
+  warehouses Warehouse[]
+  products   Product[]
+  customers  Customer[]
+  sites      Site[]
+  hotspots   Hotspot[]
+  vehicles   Vehicle[]
+  serials    SerialUnit[]
+  balances   StockBalance[]
+  movements  Movement[]
+  settings   SettingOption[]
+}
+
+model User {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  email          String       @unique
+  passwordHash   String
+  role            Role
+  activeVehicleId String?
+  activeVehicle   Vehicle?     @relation("UserVehicle", fields: [activeVehicleId], references: [id], onDelete: SetNull)
+  createdAt       DateTime     @default(now())
+
+  movements Movement[] @relation("MovementActor")
+
+  @@index([organizationId])
+}
+
+model Warehouse {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  createdAt      DateTime     @default(now())
+  serials        SerialUnit[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model Vehicle {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  plate          String
+  createdAt      DateTime     @default(now())
+  serials        SerialUnit[]
+  users          User[]       @relation("UserVehicle")
+
+  @@unique([organizationId, plate])
+  @@index([organizationId])
+}
+
+model Product {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  sku            String
+  name           String
+  category       String
+  unit           String       @default("each")
+  reorderLevel   Int          @default(0)
+  tracking       TrackingMode
+  createdAt      DateTime     @default(now())
+  serials        SerialUnit[]
+  balances       StockBalance[]
+  movements      Movement[]
+
+  @@unique([organizationId, sku])
+  @@index([organizationId])
+}
+
+model Customer {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  accountNumber  String
+  phone          String       @default("")
+  createdAt      DateTime     @default(now())
+  sites          Site[]
+
+  @@unique([organizationId, accountNumber])
+  @@index([organizationId])
+}
+
+model Site {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  customerId     String
+  customer       Customer     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  name           String
+  address        String
+  createdAt      DateTime     @default(now())
+  serials        SerialUnit[]
+  movements      Movement[]
+
+  @@index([organizationId])
+  @@unique([customerId])
+}
+
+model Hotspot {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  address        String       @default("")
+  createdAt      DateTime     @default(now())
+  serials        SerialUnit[]
+  movements      Movement[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model SerialUnit {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  serialNumber   String
+  status         SerialStatus
+  warehouseId    String?
+  warehouse      Warehouse?   @relation(fields: [warehouseId], references: [id])
+  vehicleId      String?
+  vehicle        Vehicle?     @relation(fields: [vehicleId], references: [id])
+  siteId         String?
+  site           Site?        @relation(fields: [siteId], references: [id])
+  hotspotId      String?
+  hotspot        Hotspot?     @relation(fields: [hotspotId], references: [id])
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  movements      Movement[]
+
+  @@unique([organizationId, serialNumber])
+  @@index([organizationId, status])
+  @@index([vehicleId])
+  @@index([warehouseId])
+}
+
+model StockBalance {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  holderType     HolderType
+  holderId       String
+  quantity       Int
+
+  @@unique([organizationId, productId, holderType, holderId])
+  @@index([organizationId])
+}
+
+model Movement {
+  id             String        @id @default(cuid())
+  organizationId String
+  organization   Organization  @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  type           MovementType
+  productId      String
+  product        Product       @relation(fields: [productId], references: [id], onDelete: Restrict)
+  serialUnitId   String?
+  serial         SerialUnit?   @relation(fields: [serialUnitId], references: [id])
+  quantity       Int
+  fromHolderType HolderType?
+  fromHolderId   String?
+  toHolderType   HolderType?
+  toHolderId     String?
+  siteId         String?
+  site           Site?         @relation(fields: [siteId], references: [id])
+  hotspotId      String?
+  hotspot        Hotspot?      @relation(fields: [hotspotId], references: [id])
+  actorId        String
+  actor          User          @relation("MovementActor", fields: [actorId], references: [id], onDelete: Restrict)
+  note           String        @default("")
+  createdAt      DateTime      @default(now())
+
+  @@index([organizationId, createdAt])
+}
+
+model SettingOption {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  kind           String
+  value          String
+  createdAt      DateTime     @default(now())
+
+  @@unique([organizationId, kind, value])
+  @@index([organizationId, kind])
+}
+
+enum Role {
+  ADMIN
+  STOREKEEPER
+  TECHNICIAN
+}
+
+enum TrackingMode {
+  SERIAL
+  QUANTITY
+}
+
+enum SerialStatus {
+  IN_STOCK
+  ON_VEHICLE
+  TESTING
+  INSTALLED
+  HOTSPOT
+  RETIRED
+}
+
+enum HolderType {
+  WAREHOUSE
+  VEHICLE
+}
+
+enum MovementType {
+  RECEIVE
+  ISSUE
+  INSTALL
+  RETURN
+  TRANSFER
+  ADJUST
+  RETIRE
+  TEST
+  UPGRADE
+  RETRIEVE
+}

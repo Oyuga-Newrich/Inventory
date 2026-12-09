@@ -1,0 +1,178 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { Prisma } from "@prisma/client";
+import { runAction } from "@/lib/action";
+import { prisma } from "@/lib/db";
+import { AppError } from "@/lib/errors";
+import { emailFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
+import { clearSession, getCurrentUser, requireRole, setSession } from "@/lib/session";
+import { redirect } from "next/navigation";
+
+export async function signup(formData: FormData) {
+  try {
+    const company = requiredText(formData, "company", "Company name", 80);
+    const name = requiredText(formData, "name", "Your name", 80);
+    const email = emailFrom(formData);
+    const password = passwordFrom(formData);
+    const passwordHash = await bcrypt.hash(password, 10);
+
+    const user = await prisma.$transaction(async (tx) => {
+      const organization = await tx.organization.create({
+        data: { name: company, plan: "trial" },
+      });
+      await tx.warehouse.create({
+        data: { organizationId: organization.id, name: "Main warehouse" },
+      });
+      return tx.user.create({
+        data: {
+          organizationId: organization.id,
+          name,
+          email,
+          passwordHash,
+          role: "ADMIN",
+        },
+      });
+    });
+    await setSession({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      redirect(`/signup?error=${encodeURIComponent(error.message)}`);
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      redirect("/signup?error=That+email+already+has+an+account");
+    }
+    throw error;
+  }
+  redirect("/dashboard");
+}
+
+export async function login(formData: FormData) {
+  let technician = false;
+  try {
+    const email = emailFrom(formData);
+    const password = String(formData.get("password") ?? "");
+    const user = await prisma.user.findUnique({ where: { email } });
+    const matches = user ? await bcrypt.compare(password, user.passwordHash) : false;
+    if (!user || !matches) throw new AppError("Email or password is incorrect");
+    technician = user.role === "TECHNICIAN";
+    if (technician) {
+      await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
+    }
+    await setSession({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+    });
+  } catch (error) {
+    if (error instanceof AppError) {
+      redirect(`/login?error=${encodeURIComponent(error.message)}`);
+    }
+    throw error;
+  }
+  redirect(technician ? "/vehicles" : "/dashboard");
+}
+
+export async function logout() {
+  const user = await getCurrentUser();
+  if (user?.role === "TECHNICIAN") {
+    await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
+  }
+  await clearSession();
+  redirect("/login");
+}
+
+export async function updateOrganization(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/company");
+  await runAction(returnTo, async () => {
+    const name = requiredText(formData, "name", "Company name", 80);
+    await prisma.organization.update({
+      where: { id: user.organizationId },
+      data: { name },
+    });
+    return "Company name saved";
+  });
+}
+
+export async function createTeamMember(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    const name = requiredText(formData, "name", "Name", 80);
+    const email = emailFrom(formData);
+    const password = passwordFrom(formData);
+    const role = roleFrom(formData);
+    const passwordHash = await bcrypt.hash(password, 10);
+    try {
+      await prisma.user.create({
+        data: {
+          organizationId: user.organizationId,
+          name,
+          email,
+          passwordHash,
+          role,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError("That email already has an account");
+      }
+      throw error;
+    }
+    return `${name} can sign in with the password you set`;
+  });
+}
+
+export async function updateTeamRole(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    const userId = requiredText(formData, "userId", "Teammate", 80);
+    const role = roleFrom(formData);
+    if (userId === actor.userId) throw new AppError("Ask another admin to change your role");
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member) throw new AppError("That person is not in your company");
+    if (member.role === "ADMIN" && role !== "ADMIN") {
+      const admins = await prisma.user.count({
+        where: { organizationId: actor.organizationId, role: "ADMIN" },
+      });
+      if (admins <= 1) throw new AppError("The company needs at least one admin");
+    }
+    await prisma.user.update({ where: { id: member.id }, data: { role } });
+    return "Role saved. They will see it the next time they sign in.";
+  });
+}
+
+export async function changePassword(formData: FormData) {
+  const user = await requireRole(["TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/settings");
+  await runAction(returnTo, async () => {
+    const current = String(formData.get("currentPassword") ?? "");
+    const next = passwordFrom(formData);
+    const confirm = String(formData.get("confirmPassword") ?? "");
+    if (next !== confirm) throw new AppError("New password does not match");
+    if (current === next) throw new AppError("Choose a different password");
+    const record = await prisma.user.findFirst({
+      where: { id: user.userId, organizationId: user.organizationId, role: "TECHNICIAN" },
+    });
+    if (!record) throw new AppError("Account not found");
+    const matches = await bcrypt.compare(current, record.passwordHash);
+    if (!matches) throw new AppError("Current password is incorrect");
+    await prisma.user.update({
+      where: { id: record.id },
+      data: { passwordHash: await bcrypt.hash(next, 10) },
+    });
+    return "Password changed";
+  });
+}
