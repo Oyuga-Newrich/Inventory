@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { createVehicle, selectVehicle } from "@/actions/catalog";
+import { createVehicle, deleteVehicle, selectVehicle } from "@/actions/catalog";
 import { finishTestingAction, returnVehicleAction, transferAction } from "@/actions/stock";
 import { JobForm } from "@/components/job-form";
 import { SubmitButton } from "@/components/submit-button";
@@ -244,6 +244,17 @@ export default async function VehiclesPage({
                 </div>
               </div>
             )}
+            {user.role === "ADMIN" ? (
+              <form action={deleteVehicle} className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+                <input type="hidden" name="returnTo" value="/vehicles" />
+                <input type="hidden" name="vehicleId" value={vehicle.id} />
+                <label className="flex items-center gap-2 text-sm">
+                  <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+                  Delete this vehicle
+                </label>
+                <SubmitButton tone="danger">Delete</SubmitButton>
+              </form>
+            ) : null}
           </Card>
         );
       })}

@@ -82,6 +82,28 @@ export async function updateProduct(formData: FormData) {
   });
 }
 
+export async function deleteProduct(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/products");
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm that this product should be deleted");
+    }
+    const productId = idFrom(formData, "productId", "Product");
+    const product = await prisma.product.findFirst({
+      where: { id: productId, organizationId: user.organizationId },
+    });
+    if (!product) throw new AppError("That product is not in your company");
+    await prisma.$transaction(async (tx) => {
+      await tx.movement.deleteMany({ where: { organizationId: user.organizationId, productId: product.id } });
+      await tx.serialUnit.deleteMany({ where: { organizationId: user.organizationId, productId: product.id } });
+      await tx.stockBalance.deleteMany({ where: { organizationId: user.organizationId, productId: product.id } });
+      await tx.product.delete({ where: { id: product.id } });
+    });
+    return `${product.name} deleted`;
+  });
+}
+
 export async function createWarehouse(formData: FormData) {
   const user = await requireRole(["ADMIN"]);
   const returnTo = returnPath(formData, "/warehouses");
@@ -118,6 +140,40 @@ export async function createVehicle(formData: FormData) {
       throw error;
     }
     return `${name} added`;
+  });
+}
+
+export async function deleteVehicle(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm that this vehicle should be deleted");
+    }
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const vehicle = await prisma.vehicle.findFirst({
+      where: { id: vehicleId, organizationId: user.organizationId },
+    });
+    if (!vehicle) throw new AppError("That vehicle is not in your company");
+    const [serialsOnCar, stock] = await Promise.all([
+      prisma.serialUnit.count({
+        where: { organizationId: user.organizationId, vehicleId: vehicle.id },
+      }),
+      prisma.stockBalance.aggregate({
+        where: { organizationId: user.organizationId, holderType: "VEHICLE", holderId: vehicle.id },
+        _sum: { quantity: true },
+      }),
+    ]);
+    if (serialsOnCar > 0 || (stock._sum.quantity ?? 0) > 0) {
+      throw new AppError("Move the equipment off this vehicle before deleting it");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.stockBalance.deleteMany({
+        where: { organizationId: user.organizationId, holderType: "VEHICLE", holderId: vehicle.id },
+      });
+      await tx.vehicle.delete({ where: { id: vehicle.id } });
+    });
+    return `${vehicle.name} deleted`;
   });
 }
 

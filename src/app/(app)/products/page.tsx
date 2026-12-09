@@ -1,4 +1,4 @@
-import { createProduct, updateProduct } from "@/actions/catalog";
+import { createProduct, deleteProduct, updateProduct } from "@/actions/catalog";
 import { ListedField } from "@/components/listed-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/ui";
@@ -121,6 +121,7 @@ export default async function ProductsPage({
                     {product.category} · {TRACKING_LABEL[product.tracking]}
                     {isTechnician ? "" : ` · reorder ${product.reorderLevel}`}
                   </p>
+                  {isAdmin ? <DeleteProductForm productId={product.id} /> : null}
                 </li>
               ))}
             </ul>
@@ -133,7 +134,7 @@ export default async function ProductsPage({
                     <th className="whitespace-nowrap px-3 py-2 font-medium">Category</th>
                     <th className="whitespace-nowrap px-3 py-2 font-medium">Tracking</th>
                     {isTechnician ? null : <th className="whitespace-nowrap px-3 py-2 font-medium">Reorder</th>}
-                    {isAdmin ? <th className="whitespace-nowrap px-3 py-2 font-medium">Edit</th> : null}
+                    {isAdmin ? <th className="whitespace-nowrap px-3 py-2 font-medium">Actions</th> : null}
                   </tr>
                 </thead>
                 <tbody>
@@ -146,9 +147,12 @@ export default async function ProductsPage({
                       {isTechnician ? null : <td className="px-3 py-3">{product.reorderLevel}</td>}
                       {isAdmin ? (
                         <td className="px-3 py-3">
-                          <a href={`/products?edit=${product.id}`} className="font-medium text-pine">
-                            Edit
-                          </a>
+                          <div className="flex flex-wrap items-center gap-3">
+                            <a href={`/products?edit=${product.id}`} className="font-medium text-pine">
+                              Edit
+                            </a>
+                            <DeleteProductForm productId={product.id} />
+                          </div>
                         </td>
                       ) : null}
                     </tr>
@@ -161,6 +165,20 @@ export default async function ProductsPage({
         </Card>
       </div>
     </div>
+  );
+}
+
+function DeleteProductForm({ productId }: { productId: string }) {
+  return (
+    <form action={deleteProduct} className="mt-3 flex flex-wrap items-center gap-3 md:mt-0">
+      <input type="hidden" name="returnTo" value="/products" />
+      <input type="hidden" name="productId" value={productId} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+        Delete this product and its stock records
+      </label>
+      <SubmitButton tone="danger">Delete</SubmitButton>
+    </form>
   );
 }
 
