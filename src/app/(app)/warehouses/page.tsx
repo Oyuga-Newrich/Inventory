@@ -134,7 +134,9 @@ export default async function WarehousesPage({
                 {warehouseBalances.map((balance) => (
                   <li key={balance.id} className="rounded-lg border border-line px-3 py-3 text-sm">
                     <p className="font-medium">{balance.product.name}</p>
-                    <p className="mt-0.5 font-mono text-xs text-ink-soft">{balance.product.sku}</p>
+                    {balance.product.sku ? (
+                      <p className="mt-0.5 font-mono text-xs text-ink-soft">{balance.product.sku}</p>
+                    ) : null}
                     <p className="mt-1">
                       {balance.quantity} {balance.product.unit} on hand
                     </p>
@@ -163,7 +165,9 @@ export default async function WarehousesPage({
                       <tr key={balance.id} className="border-t border-line">
                         <td className="py-2">
                           {balance.product.name}
-                          <span className="ml-2 font-mono text-xs text-ink-soft">{balance.product.sku}</span>
+                          {balance.product.sku ? (
+                            <span className="ml-2 font-mono text-xs text-ink-soft">{balance.product.sku}</span>
+                          ) : null}
                         </td>
                         <td className="py-2">
                           {balance.quantity} {balance.product.unit}

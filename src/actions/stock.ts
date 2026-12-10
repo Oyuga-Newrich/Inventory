@@ -61,8 +61,8 @@ export async function receiveAction(formData: FormData) {
       result.skipped.length === 0
         ? ""
         : result.skipped.length === 1
-          ? `Skipped ${result.skipped[0]}, already in the company.`
-          : `Skipped ${result.skipped.length} already in the company.`;
+          ? `Skipped ${result.skipped[0]}, already received for this product.`
+          : `Skipped ${result.skipped.length} already received for this product.`;
     if (result.added === 0) return skipped;
     return skipped ? `${received} ${skipped}` : received;
   });

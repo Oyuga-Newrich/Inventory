@@ -35,6 +35,10 @@ export const TRACKING_LABEL: Record<TrackingMode, string> = {
 
 export const CATEGORY_SUGGESTIONS = ["ONT", "Router", "Radio", "Switch", "Cable", "SFP", "Modem"];
 
+export function productLabel(product: { sku?: string | null; name: string }) {
+  return product.sku ? `${product.sku} — ${product.name}` : product.name;
+}
+
 export function formatWhen(date: Date) {
   return new Intl.DateTimeFormat("en", {
     dateStyle: "medium",

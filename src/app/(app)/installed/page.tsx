@@ -5,6 +5,7 @@ import { SelectPage } from "@/components/select-page";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
+import { productLabel } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 
 const PAGE_SIZE = 25;
@@ -101,7 +102,7 @@ export default async function InstalledPage({
                 <option value="">Any product</option>
                 {products.map((product) => (
                   <option key={product.id} value={product.id}>
-                    {product.sku} — {product.name}
+                    {productLabel(product)}
                   </option>
                 ))}
               </select>

@@ -93,7 +93,7 @@ export default async function DashboardPage({
                     <li key={item.id} className="flex items-start justify-between gap-3 border-t border-line pt-3">
                       <div className="min-w-0">
                         <p className="font-medium">{item.name}</p>
-                        <p className="font-mono text-xs text-ink-soft">{item.sku}</p>
+                        {item.sku ? <p className="font-mono text-xs text-ink-soft">{item.sku}</p> : null}
                       </div>
                       <p className="shrink-0 text-right text-ink-soft">
                         {item.onHand} on hand
@@ -114,7 +114,7 @@ export default async function DashboardPage({
                     {low.map((item) => (
                       <tr key={item.id} className="border-t border-line">
                         <td className="py-2">
-                          <span className="font-mono text-xs">{item.sku}</span>
+                          {item.sku ? <span className="font-mono text-xs">{item.sku}</span> : null}
                           <span className="mt-0.5 block">{item.name}</span>
                         </td>
                         <td className="py-2">{item.onHand}</td>
@@ -259,7 +259,7 @@ async function TechnicianDashboard({
                   {onCar.map((product) => (
                     <li key={product.id}>
                       <p className="font-medium">{product.name}</p>
-                      <p className="font-mono text-xs text-ink-soft">{product.sku}</p>
+                      {product.sku ? <p className="font-mono text-xs text-ink-soft">{product.sku}</p> : null}
                     </li>
                   ))}
                 </ul>
@@ -287,7 +287,7 @@ async function TechnicianDashboard({
                   {rows.map((row) => (
                     <li key={row.id}>
                       <p className="font-medium">{row.name}</p>
-                      <p className="font-mono text-xs text-ink-soft">{row.sku}</p>
+                      {row.sku ? <p className="font-mono text-xs text-ink-soft">{row.sku}</p> : null}
                     </li>
                   ))}
                 </ul>

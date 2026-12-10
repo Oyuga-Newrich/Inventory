@@ -4,8 +4,9 @@ import { useMemo, useState } from "react";
 import { issueAction } from "@/actions/stock";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, inputClass } from "@/components/ui";
+import { productLabel } from "@/lib/labels";
 
-type Product = { id: string; sku: string; name: string; tracking: "SERIAL" | "QUANTITY"; unit: string };
+type Product = { id: string; sku: string | null; name: string; tracking: "SERIAL" | "QUANTITY"; unit: string };
 type Warehouse = { id: string; name: string };
 type Vehicle = { id: string; name: string; plate: string };
 type Serial = { id: string; serialNumber: string; productId: string; warehouseId: string };
@@ -87,7 +88,7 @@ export function IssueForm({
         >
           {products.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.sku} — {item.name}
+              {productLabel(item)}
             </option>
           ))}
         </select>

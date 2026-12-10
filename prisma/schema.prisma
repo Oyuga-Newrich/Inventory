@@ -74,7 +74,7 @@ model Product {
   id             String       @id @default(cuid())
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
-  sku            String
+  sku            String?
   name           String
   category       String
   unit           String       @default("each")
@@ -153,7 +153,7 @@ model SerialUnit {
   updatedAt      DateTime     @updatedAt
   movements      Movement[]
 
-  @@unique([organizationId, serialNumber])
+  @@unique([organizationId, productId, serialNumber])
   @@index([organizationId, status])
   @@index([vehicleId])
   @@index([warehouseId])

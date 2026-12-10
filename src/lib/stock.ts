@@ -97,7 +97,11 @@ export async function receiveStock(input: {
     if (product.tracking === "SERIAL") {
       if (input.serials.length === 0) throw new AppError("Enter at least one serial number");
       const existing = await tx.serialUnit.findMany({
-        where: { organizationId: input.organizationId, serialNumber: { in: input.serials } },
+        where: {
+          organizationId: input.organizationId,
+          productId: product.id,
+          serialNumber: { in: input.serials },
+        },
         select: { serialNumber: true },
       });
       const taken = new Set(existing.map((row) => row.serialNumber));

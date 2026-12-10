@@ -5,8 +5,9 @@ import { receiveAction } from "@/actions/stock";
 import { SerialCapture } from "@/components/serial-capture";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, inputClass } from "@/components/ui";
+import { productLabel } from "@/lib/labels";
 
-type Product = { id: string; sku: string; name: string; tracking: "SERIAL" | "QUANTITY"; unit: string };
+type Product = { id: string; sku: string | null; name: string; tracking: "SERIAL" | "QUANTITY"; unit: string };
 type Warehouse = { id: string; name: string };
 
 export function ReceiveForm({ products, warehouses }: { products: Product[]; warehouses: Warehouse[] }) {
@@ -26,7 +27,7 @@ export function ReceiveForm({ products, warehouses }: { products: Product[]; war
         >
           {products.map((item) => (
             <option key={item.id} value={item.id}>
-              {item.sku} — {item.name}
+              {productLabel(item)}
             </option>
           ))}
         </select>

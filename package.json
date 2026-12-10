@@ -9,9 +9,6 @@
     "lint": "eslint",
     "db:setup": "prisma db push && prisma generate && prisma db seed"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.ts"
-  },
   "dependencies": {
     "@prisma/client": "^6.19.3",
     "@zxing/browser": "^0.2.1",
@@ -27,6 +24,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "dotenv": "^16.6.1",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "prisma": "^6.19.3",

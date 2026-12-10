@@ -108,6 +108,7 @@ export function trackingFrom(formData: FormData): "SERIAL" | "QUANTITY" {
 
 export function skuFrom(formData: FormData) {
   const sku = String(formData.get("sku") ?? "").trim().toUpperCase();
+  if (!sku) return null;
   if (!/^[A-Z0-9][A-Z0-9-]{0,39}$/.test(sku)) {
     throw new AppError("SKU can use letters, numbers, and dashes");
   }

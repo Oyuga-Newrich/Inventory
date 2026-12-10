@@ -45,7 +45,7 @@ export default async function ProductsPage({
             <form action={createProduct} className="grid gap-3">
               <input type="hidden" name="returnTo" value="/products" />
               <Field label="SKU">
-                <input name="sku" required className={`${inputClass} font-mono`} placeholder="ONT-XGS" />
+                <input name="sku" className={`${inputClass} font-mono`} placeholder="Optional" />
               </Field>
               <Field label="Name">
                 <input name="name" required className={inputClass} placeholder="XGS-PON ONT" />
@@ -77,7 +77,7 @@ export default async function ProductsPage({
               <input type="hidden" name="returnTo" value="/products" />
               <input type="hidden" name="productId" value={editing.id} />
               <Field label="SKU">
-                <input name="sku" defaultValue={editing.sku} required className={`${inputClass} font-mono`} />
+                <input name="sku" defaultValue={editing.sku ?? ""} className={`${inputClass} font-mono`} placeholder="Optional" />
               </Field>
               <Field label="Name">
                 <input name="name" defaultValue={editing.name} required className={inputClass} />
@@ -109,7 +109,7 @@ export default async function ProductsPage({
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <p className="font-medium">{product.name}</p>
-                      <p className="mt-0.5 font-mono text-xs text-ink-soft">{product.sku}</p>
+                      {product.sku ? <p className="mt-0.5 font-mono text-xs text-ink-soft">{product.sku}</p> : null}
                     </div>
                     {isAdmin ? (
                       <a href={`/products?edit=${product.id}`} className="shrink-0 text-sm font-medium text-pine">
