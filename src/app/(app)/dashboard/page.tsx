@@ -216,7 +216,7 @@ async function TechnicianDashboard({
       };
     })
     .sort((a, b) => b.used - a.used || a.name.localeCompare(b.name));
-  const available = new Map<string, { id: string; name: string; sku: string }>();
+  const available = new Map<string, { id: string; name: string; sku: string | null }>();
   for (const serial of carSerials) {
     available.set(serial.productId, { id: serial.product.id, name: serial.product.name, sku: serial.product.sku });
   }
