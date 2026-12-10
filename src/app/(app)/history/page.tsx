@@ -2,7 +2,7 @@ import Link from "next/link";
 import type { MovementType } from "@prisma/client";
 import { Card, Empty, Flash, PageHeader } from "@/components/ui";
 import { prisma } from "@/lib/db";
-import { MOVEMENT_LABEL, formatWhen, holderName } from "@/lib/labels";
+import { MOVEMENT_LABEL, actorLabel, formatWhen, holderName } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 
 const FILTERS: { id: "ALL" | MovementType; label: string }[] = [
@@ -115,7 +115,7 @@ export default async function HistoryPage({
                 ) : null}
                 {movement.note ? <p className="mt-1 text-ink-soft">{movement.note}</p> : null}
                 <p className="mt-2 text-xs text-ink-soft">
-                  {formatWhen(movement.createdAt)} · {movement.actor.name}
+                  {formatWhen(movement.createdAt)} · {actorLabel(movement.actor, movement.actorName)}
                 </p>
               </li>
             ))}
@@ -160,7 +160,7 @@ export default async function HistoryPage({
                           ? movement.hotspot.name
                           : "—"}
                     </td>
-                    <td className="py-2">{movement.actor.name}</td>
+                    <td className="py-2">{actorLabel(movement.actor, movement.actorName)}</td>
                   </tr>
                 ))}
               </tbody>

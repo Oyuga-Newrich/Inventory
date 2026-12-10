@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { Card, Empty, Flash, PageHeader } from "@/components/ui";
 import { prisma } from "@/lib/db";
-import { MOVEMENT_LABEL, formatWhen } from "@/lib/labels";
+import { MOVEMENT_LABEL, actorLabel, formatWhen } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 import { requireUser } from "@/lib/session";
 
@@ -142,7 +142,7 @@ export default async function DashboardPage({
                       )}
                     </p>
                     <p className="text-xs text-ink-soft">
-                      {formatWhen(movement.createdAt)} · {movement.actor.name}
+                      {formatWhen(movement.createdAt)} · {actorLabel(movement.actor, movement.actorName)}
                     </p>
                   </li>
                 ))}

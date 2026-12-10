@@ -39,6 +39,10 @@ export function productLabel(product: { sku?: string | null; name: string }) {
   return product.sku ? `${product.sku} — ${product.name}` : product.name;
 }
 
+export function actorLabel(actor: { name: string } | null | undefined, savedName = "") {
+  return actor?.name || savedName || "Removed account";
+}
+
 export function formatWhen(date: Date) {
   return new Intl.DateTimeFormat("en", {
     dateStyle: "medium",

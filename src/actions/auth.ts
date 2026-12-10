@@ -5,7 +5,7 @@ import { Prisma } from "@prisma/client";
 import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { emailFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
+import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
 import { clearSession, getCurrentUser, requireRole, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
@@ -151,6 +151,36 @@ export async function updateTeamRole(formData: FormData) {
     }
     await prisma.user.update({ where: { id: member.id }, data: { role } });
     return "Role saved. They will see it the next time they sign in.";
+  });
+}
+
+export async function deleteTeamMember(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm that this account should be deleted");
+    }
+    const userId = idFrom(formData, "userId", "Teammate");
+    if (userId === actor.userId) throw new AppError("You cannot delete your own account");
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member) throw new AppError("That person is not in your company");
+    if (member.role === "ADMIN") {
+      const admins = await prisma.user.count({
+        where: { organizationId: actor.organizationId, role: "ADMIN" },
+      });
+      if (admins <= 1) throw new AppError("The company needs at least one admin");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.movement.updateMany({
+        where: { organizationId: actor.organizationId, actorId: member.id },
+        data: { actorName: member.name },
+      });
+      await tx.user.delete({ where: { id: member.id } });
+    });
+    return `${member.name} deleted. Their past movements stay in history.`;
   });
 }
 

@@ -1,4 +1,4 @@
-import { createTeamMember, updateTeamRole } from "@/actions/auth";
+import { createTeamMember, deleteTeamMember, updateTeamRole } from "@/actions/auth";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Field, Flash, PageHeader, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
@@ -58,16 +58,19 @@ export default async function TeamPage({
                 {member.id === user.userId ? (
                   <p className="text-sm">{ROLE_LABEL[member.role]} (you)</p>
                 ) : (
-                  <form action={updateTeamRole} className="grid gap-2">
-                    <input type="hidden" name="returnTo" value="/team" />
-                    <input type="hidden" name="userId" value={member.id} />
-                    <select name="role" defaultValue={member.role} className={inputClass}>
-                      <option value="ADMIN">Admin</option>
-                      <option value="STOREKEEPER">Storekeeper</option>
-                      <option value="TECHNICIAN">Technician</option>
-                    </select>
-                    <SubmitButton tone="ghost">Save role</SubmitButton>
-                  </form>
+                  <div className="grid gap-3">
+                    <form action={updateTeamRole} className="grid gap-2">
+                      <input type="hidden" name="returnTo" value="/team" />
+                      <input type="hidden" name="userId" value={member.id} />
+                      <select name="role" defaultValue={member.role} className={inputClass}>
+                        <option value="ADMIN">Admin</option>
+                        <option value="STOREKEEPER">Storekeeper</option>
+                        <option value="TECHNICIAN">Technician</option>
+                      </select>
+                      <SubmitButton tone="ghost">Save role</SubmitButton>
+                    </form>
+                    <DeleteUserForm userId={member.id} />
+                  </div>
                 )}
               </div>
             </li>
@@ -91,16 +94,19 @@ export default async function TeamPage({
                     {member.id === user.userId ? (
                       <span>{ROLE_LABEL[member.role]} (you)</span>
                     ) : (
-                      <form action={updateTeamRole} className="flex flex-wrap items-center gap-2">
-                        <input type="hidden" name="returnTo" value="/team" />
-                        <input type="hidden" name="userId" value={member.id} />
-                        <select name="role" defaultValue={member.role} className={inputClass}>
-                          <option value="ADMIN">Admin</option>
-                          <option value="STOREKEEPER">Storekeeper</option>
-                          <option value="TECHNICIAN">Technician</option>
-                        </select>
-                        <SubmitButton tone="ghost">Save role</SubmitButton>
-                      </form>
+                      <div className="flex flex-wrap items-center gap-3">
+                        <form action={updateTeamRole} className="flex flex-wrap items-center gap-2">
+                          <input type="hidden" name="returnTo" value="/team" />
+                          <input type="hidden" name="userId" value={member.id} />
+                          <select name="role" defaultValue={member.role} className={inputClass}>
+                            <option value="ADMIN">Admin</option>
+                            <option value="STOREKEEPER">Storekeeper</option>
+                            <option value="TECHNICIAN">Technician</option>
+                          </select>
+                          <SubmitButton tone="ghost">Save role</SubmitButton>
+                        </form>
+                        <DeleteUserForm userId={member.id} />
+                      </div>
                     )}
                   </td>
                 </tr>
@@ -110,5 +116,19 @@ export default async function TeamPage({
         </div>
       </Card>
     </div>
+  );
+}
+
+function DeleteUserForm({ userId }: { userId: string }) {
+  return (
+    <form action={deleteTeamMember} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="returnTo" value="/team" />
+      <input type="hidden" name="userId" value={userId} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+        Delete this account
+      </label>
+      <SubmitButton tone="danger">Delete</SubmitButton>
+    </form>
   );
 }
