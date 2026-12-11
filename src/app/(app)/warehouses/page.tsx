@@ -1,5 +1,5 @@
-import { createWarehouse } from "@/actions/catalog";
-import { adjustAction, retireAction } from "@/actions/stock";
+import { createWarehouse, deleteWarehouse } from "@/actions/catalog";
+import { adjustAction, moveWarehouseAction, retireAction } from "@/actions/stock";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Field, Flash, PageHeader, StatusBadge, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
@@ -36,7 +36,10 @@ export default async function WarehousesPage({
 
   return (
     <div className="grid gap-6">
-      <PageHeader title="Warehouses" description="On-hand serials and bulk quantities, plus what is loaded on each vehicle." />
+      <PageHeader
+        title="Warehouses"
+        description="On-hand serials and bulk quantities. Move them to another warehouse. What is loaded on each vehicle is listed below."
+      />
       <Flash error={params.error} ok={params.ok} />
       {user.role === "ADMIN" ? (
         <Card title="Add warehouse">
@@ -57,8 +60,12 @@ export default async function WarehousesPage({
         const warehouseBalances = balances.filter(
           (balance) => balance.holderType === "WAREHOUSE" && balance.holderId === warehouse.id,
         );
+        const otherWarehouses = warehouses.filter((item) => item.id !== warehouse.id);
         return (
           <Card key={warehouse.id} title={warehouse.name}>
+            {otherWarehouses.length === 0 ? (
+              <p className="mb-4 text-sm text-ink-soft">Add another warehouse before you can move stock.</p>
+            ) : null}
             <h3 className="mb-2 text-sm font-medium">Serial units</h3>
             {warehouseSerials.length === 0 ? (
               <Empty>No serialized equipment in this warehouse.</Empty>
@@ -84,6 +91,15 @@ export default async function WarehousesPage({
                       </label>
                       <SubmitButton tone="danger">Retire</SubmitButton>
                     </form>
+                    {otherWarehouses.length > 0 ? (
+                      <form action={moveWarehouseAction} className="mt-3 grid gap-2">
+                        <input type="hidden" name="returnTo" value="/warehouses" />
+                        <input type="hidden" name="fromWarehouseId" value={warehouse.id} />
+                        <input type="hidden" name="serialId" value={serial.id} />
+                        <WarehouseDestination warehouses={otherWarehouses} />
+                        <SubmitButton>Move</SubmitButton>
+                      </form>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -94,6 +110,7 @@ export default async function WarehousesPage({
                       <th className="py-2 font-medium">Serial</th>
                       <th className="py-2 font-medium">Product</th>
                       <th className="py-2 font-medium">Status</th>
+                      <th className="py-2 font-medium">Move</th>
                       <th className="py-2 font-medium">Retire</th>
                     </tr>
                   </thead>
@@ -104,6 +121,19 @@ export default async function WarehousesPage({
                         <td className="py-2">{serial.product.name}</td>
                         <td className="py-2">
                           <StatusBadge status={serial.status} label={STATUS_LABEL[serial.status]} />
+                        </td>
+                        <td className="py-2">
+                          {otherWarehouses.length > 0 ? (
+                            <form action={moveWarehouseAction} className="flex flex-wrap items-center gap-2">
+                              <input type="hidden" name="returnTo" value="/warehouses" />
+                              <input type="hidden" name="fromWarehouseId" value={warehouse.id} />
+                              <input type="hidden" name="serialId" value={serial.id} />
+                              <WarehouseDestination warehouses={otherWarehouses} />
+                              <SubmitButton>Move</SubmitButton>
+                            </form>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="py-2">
                           <form action={retireAction} className="flex flex-wrap items-center gap-2">
@@ -148,6 +178,16 @@ export default async function WarehousesPage({
                       <input name="note" required placeholder="Reason" className={inputClass} />
                       <SubmitButton tone="ghost">Apply</SubmitButton>
                     </form>
+                    {otherWarehouses.length > 0 ? (
+                      <form action={moveWarehouseAction} className="mt-3 grid gap-2">
+                        <input type="hidden" name="returnTo" value="/warehouses" />
+                        <input type="hidden" name="fromWarehouseId" value={warehouse.id} />
+                        <input type="hidden" name="productId" value={balance.productId} />
+                        <input name="quantity" type="number" min={1} required placeholder="Quantity" className={inputClass} />
+                        <WarehouseDestination warehouses={otherWarehouses} />
+                        <SubmitButton>Move</SubmitButton>
+                      </form>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -157,6 +197,7 @@ export default async function WarehousesPage({
                     <tr>
                       <th className="py-2 font-medium">Product</th>
                       <th className="py-2 font-medium">On hand</th>
+                      <th className="py-2 font-medium">Move</th>
                       <th className="py-2 font-medium">Adjust</th>
                     </tr>
                   </thead>
@@ -171,6 +212,20 @@ export default async function WarehousesPage({
                         </td>
                         <td className="py-2">
                           {balance.quantity} {balance.product.unit}
+                        </td>
+                        <td className="py-2">
+                          {otherWarehouses.length > 0 ? (
+                            <form action={moveWarehouseAction} className="flex flex-wrap items-center gap-2">
+                              <input type="hidden" name="returnTo" value="/warehouses" />
+                              <input type="hidden" name="fromWarehouseId" value={warehouse.id} />
+                              <input type="hidden" name="productId" value={balance.productId} />
+                              <input name="quantity" type="number" min={1} required placeholder="Qty" className={`${inputClass} w-20`} />
+                              <WarehouseDestination warehouses={otherWarehouses} />
+                              <SubmitButton>Move</SubmitButton>
+                            </form>
+                          ) : (
+                            "—"
+                          )}
                         </td>
                         <td className="py-2">
                           <form action={adjustAction} className="flex flex-wrap items-center gap-2">
@@ -189,6 +244,7 @@ export default async function WarehousesPage({
               </div>
               </>
             )}
+            {user.role === "ADMIN" ? <DeleteWarehouseForm warehouseId={warehouse.id} /> : null}
           </Card>
         );
       })}
@@ -228,5 +284,31 @@ export default async function WarehousesPage({
         )}
       </Card>
     </div>
+  );
+}
+
+function WarehouseDestination({ warehouses }: { warehouses: { id: string; name: string }[] }) {
+  return (
+    <select name="toWarehouseId" className={inputClass} defaultValue={warehouses[0]?.id}>
+      {warehouses.map((warehouse) => (
+        <option key={warehouse.id} value={warehouse.id}>
+          {warehouse.name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function DeleteWarehouseForm({ warehouseId }: { warehouseId: string }) {
+  return (
+    <form action={deleteWarehouse} className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-4">
+      <input type="hidden" name="returnTo" value="/warehouses" />
+      <input type="hidden" name="warehouseId" value={warehouseId} />
+      <label className="flex items-center gap-2 text-sm">
+        <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+        Delete this warehouse
+      </label>
+      <SubmitButton tone="danger">Delete</SubmitButton>
+    </form>
   );
 }

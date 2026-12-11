@@ -822,6 +822,105 @@ export async function transferStock(input: {
   });
 }
 
+export async function moveBetweenWarehouses(input: {
+  organizationId: string;
+  actorId: string;
+  fromWarehouseId: string;
+  toWarehouseId: string;
+  serialId: string | null;
+  productId: string | null;
+  quantity: number | null;
+  note: string;
+}) {
+  if (input.fromWarehouseId === input.toWarehouseId) {
+    throw new AppError("Choose a different warehouse");
+  }
+
+  return prisma.$transaction(async (tx) => {
+    const from = await warehouseInCompany(tx, input.organizationId, input.fromWarehouseId);
+    const to = await warehouseInCompany(tx, input.organizationId, input.toWarehouseId);
+
+    if (input.serialId) {
+      const unit = await tx.serialUnit.findFirst({
+        where: { id: input.serialId, organizationId: input.organizationId },
+      });
+      if (!unit || unit.status !== "IN_STOCK" || unit.warehouseId !== from.id) {
+        throw new AppError("That unit is not in this warehouse");
+      }
+      await tx.serialUnit.update({
+        where: { id: unit.id },
+        data: { warehouseId: to.id },
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "TRANSFER",
+          productId: unit.productId,
+          serialUnitId: unit.id,
+          quantity: 1,
+          fromHolderType: "WAREHOUSE",
+          fromHolderId: from.id,
+          toHolderType: "WAREHOUSE",
+          toHolderId: to.id,
+          actorId: input.actorId,
+          note: input.note,
+        },
+      });
+      return `Moved ${unit.serialNumber} to ${to.name}.`;
+    }
+
+    if (!input.productId || !input.quantity) {
+      throw new AppError("Choose a product and a quantity to move");
+    }
+    const product = await productInCompany(tx, input.organizationId, input.productId);
+    if (product.tracking !== "QUANTITY") {
+      throw new AppError(`${product.name} is tracked by serial number`);
+    }
+    const balance = await tx.stockBalance.findUnique({
+      where: {
+        organizationId_productId_holderType_holderId: {
+          organizationId: input.organizationId,
+          productId: product.id,
+          holderType: "WAREHOUSE",
+          holderId: from.id,
+        },
+      },
+    });
+    if ((balance?.quantity ?? 0) < input.quantity) {
+      throw new AppError(`Only ${balance?.quantity ?? 0} ${product.unit} of ${product.name} are in ${from.name}`);
+    }
+    await changeBalance(tx, {
+      organizationId: input.organizationId,
+      productId: product.id,
+      holderType: "WAREHOUSE",
+      holderId: from.id,
+      delta: -input.quantity,
+    });
+    await changeBalance(tx, {
+      organizationId: input.organizationId,
+      productId: product.id,
+      holderType: "WAREHOUSE",
+      holderId: to.id,
+      delta: input.quantity,
+    });
+    await tx.movement.create({
+      data: {
+        organizationId: input.organizationId,
+        type: "TRANSFER",
+        productId: product.id,
+        quantity: input.quantity,
+        fromHolderType: "WAREHOUSE",
+        fromHolderId: from.id,
+        toHolderType: "WAREHOUSE",
+        toHolderId: to.id,
+        actorId: input.actorId,
+        note: input.note,
+      },
+    });
+    return `Moved ${input.quantity} ${product.unit} of ${product.name} to ${to.name}.`;
+  });
+}
+
 export async function adjustStock(input: {
   organizationId: string;
   actorId: string;

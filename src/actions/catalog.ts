@@ -123,6 +123,40 @@ export async function createWarehouse(formData: FormData) {
   });
 }
 
+export async function deleteWarehouse(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/warehouses");
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm that this warehouse should be deleted");
+    }
+    const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
+    const warehouse = await prisma.warehouse.findFirst({
+      where: { id: warehouseId, organizationId: user.organizationId },
+    });
+    if (!warehouse) throw new AppError("That warehouse is not in your company");
+    const [serialsInWarehouse, stock] = await Promise.all([
+      prisma.serialUnit.count({
+        where: { organizationId: user.organizationId, warehouseId: warehouse.id },
+      }),
+      prisma.stockBalance.aggregate({
+        where: { organizationId: user.organizationId, holderType: "WAREHOUSE", holderId: warehouse.id },
+        _sum: { quantity: true },
+      }),
+    ]);
+    if (serialsInWarehouse > 0 || (stock._sum.quantity ?? 0) > 0) {
+      throw new AppError("Move the equipment out of this warehouse before deleting it");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.stockBalance.deleteMany({
+        where: { organizationId: user.organizationId, holderType: "WAREHOUSE", holderId: warehouse.id },
+      });
+      await tx.warehouse.delete({ where: { id: warehouse.id } });
+    });
+    return `${warehouse.name} deleted`;
+  });
+}
+
 export async function createVehicle(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/vehicles");

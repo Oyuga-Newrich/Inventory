@@ -26,7 +26,7 @@ export default async function ReceivePage({
     <div>
       <PageHeader
         title="Receive"
-        description="Scan a serial or MAC barcode with a scanner or the phone camera, or type it and press Enter. A MAC is saved as AA:BB:CC:DD:EE:FF. Bulk items are received by quantity."
+        description="Scan a printed serial, including one that starts with a letter, or a MAC barcode. A serial is saved as printed. A MAC is saved as AA:BB:CC:DD:EE:FF. Bulk items are received by quantity."
       />
       <Flash error={params.error} ok={params.ok} />
       <Card>

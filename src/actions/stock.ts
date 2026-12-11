@@ -21,6 +21,7 @@ import {
   installStock,
   issueStock,
   receiveStock,
+  moveBetweenWarehouses,
   retireSerial,
   retrieveToVehicle,
   returnFromVehicle,
@@ -284,6 +285,25 @@ export async function returnInstalledAction(formData: FormData) {
     },
     installedListQuery(formData),
   );
+}
+
+export async function moveWarehouseAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/warehouses");
+  await runAction(returnTo, async () => {
+    const serialId = String(formData.get("serialId") ?? "").trim();
+    const productId = String(formData.get("productId") ?? "").trim();
+    return moveBetweenWarehouses({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      fromWarehouseId: idFrom(formData, "fromWarehouseId", "Warehouse"),
+      toWarehouseId: idFrom(formData, "toWarehouseId", "Destination warehouse"),
+      serialId: serialId || null,
+      productId: productId || null,
+      quantity: productId && !serialId ? quantityFrom(formData) : null,
+      note: noteFrom(formData),
+    });
+  });
 }
 
 export async function adjustAction(formData: FormData) {

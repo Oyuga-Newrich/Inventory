@@ -9,7 +9,7 @@ const MAX_SERIALS = 200;
 const MAX_LENGTH = 64;
 
 type NativeDetector = {
-  detect: (source: HTMLVideoElement) => Promise<{ rawValue: string }[]>;
+  detect: (source: CanvasImageSource) => Promise<{ rawValue: string }[]>;
 };
 
 async function nativeBarcodeDetector(): Promise<NativeDetector | null> {
@@ -156,17 +156,22 @@ export function SerialCapture() {
       );
       return;
     }
-    const mod = readerMod.current;
-    if (!mod) {
+    const loaded = readerMod.current;
+    if (!loaded) {
       setCameraError("The camera is still loading. Tap the button again.");
       return;
     }
+    const mod = loaded;
 
     let stream: MediaStream;
     try {
       stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
-        video: { facingMode: "environment" },
+        video: {
+          facingMode: { ideal: "environment" },
+          width: { ideal: 1920 },
+          height: { ideal: 1080 },
+        },
       });
     } catch (error) {
       try {
@@ -176,9 +181,14 @@ export function SerialCapture() {
         return;
       }
     }
-    // Reading capabilities asks Android for photo options and rejects with
-    // "setPhotoOptions failed". The preview does not need those options.
     for (const track of stream.getVideoTracks()) {
+      try {
+        await track.applyConstraints({ advanced: [{ focusMode: "continuous" } as MediaTrackConstraintSet] });
+      } catch {
+        // Some phones reject a continuous-focus request. The preview still runs.
+      }
+      // Reading capabilities asks Android for photo options and rejects with
+      // "setPhotoOptions failed". The preview does not need those options.
       track.getCapabilities = () => ({});
     }
 
@@ -215,7 +225,7 @@ export function SerialCapture() {
 
     // Scan the preview directly. decodeFromStream asks the phone for photo
     // options, and Android Chrome rejects that with "setPhotoOptions failed".
-    // Code 128 is the barcode printed on MAC labels.
+    // A second pass reads the center band, where a long printed serial sits.
     const hints = new Map();
     hints.set(mod.library.DecodeHintType.TRY_HARDER, true);
     hints.set(mod.library.DecodeHintType.POSSIBLE_FORMATS, [
@@ -231,16 +241,57 @@ export function SerialCapture() {
       mod.browser.BarcodeFormat.UPC_A,
     ]);
     const reader = new mod.browser.BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 200 });
+    const code128 = new mod.library.Code128Reader();
+    const code39 = new mod.library.Code39Reader();
+    const band = document.createElement("canvas");
+    const bandContext = band.getContext("2d", { willReadFrequently: true });
     const detector = await nativeBarcodeDetector();
     let stopped = false;
-    const timer =
-      detector &&
-      window.setInterval(() => {
-        if (stopped || !videoRef.current) return;
-        detector.detect(videoRef.current).then((codes) => {
-          if (!stopped) for (const code of codes) remember(code.rawValue);
-        }).catch(() => {});
-      }, 250);
+    function captureBand() {
+      const current = videoRef.current;
+      if (!current || !bandContext || current.videoWidth === 0 || current.videoHeight === 0) return null;
+      const sliceHeight = Math.max(72, Math.floor(current.videoHeight * 0.32));
+      const sliceTop = Math.floor((current.videoHeight - sliceHeight) / 2);
+      const scale = sliceHeight < 220 ? 2 : 1;
+      const width = current.videoWidth * scale;
+      const height = sliceHeight * scale;
+      if (band.width !== width || band.height !== height) {
+        band.width = width;
+        band.height = height;
+      }
+      bandContext.filter = "grayscale(1) contrast(1.8)";
+      bandContext.imageSmoothingEnabled = false;
+      bandContext.drawImage(current, 0, sliceTop, current.videoWidth, sliceHeight, 0, 0, width, height);
+      bandContext.filter = "none";
+      return band;
+    }
+    function readPrinted(canvas: HTMLCanvasElement) {
+      const source = new mod.library.HTMLCanvasElementLuminanceSource(canvas);
+      const readers = [code128, code39];
+      for (const oneD of readers) {
+        try {
+          return oneD.decode(new mod.library.BinaryBitmap(new mod.library.GlobalHistogramBinarizer(source))).getText();
+        } catch {
+          try {
+            return oneD.decode(new mod.library.BinaryBitmap(new mod.library.HybridBinarizer(source))).getText();
+          } catch {
+            // This frame did not contain that symbology.
+          }
+        }
+      }
+      return "";
+    }
+    const timer = window.setInterval(() => {
+      if (stopped) return;
+      const canvas = captureBand();
+      if (!canvas) return;
+      const printed = readPrinted(canvas);
+      if (printed) remember(printed);
+      if (!detector) return;
+      detector.detect(canvas).then((codes) => {
+        if (!stopped) for (const code of codes) remember(code.rawValue);
+      }).catch(() => {});
+    }, 200);
     function remember(raw: string) {
       const key = codesFromScan(raw).join("\n");
       if (!key) return;
@@ -262,7 +313,7 @@ export function SerialCapture() {
       controlsRef.current = {
         stop() {
           stopped = true;
-          if (timer) window.clearInterval(timer);
+          window.clearInterval(timer);
           controls.stop();
         },
       };
@@ -306,13 +357,16 @@ export function SerialCapture() {
         />
       </label>
       <p className="mt-1.5 text-xs text-ink-soft">
-        Use a barcode scanner, the phone camera, or type a serial or MAC and press Enter. A MAC is saved as AA:BB:CC:DD:EE:FF.
+        Use a barcode scanner, the phone camera, or type a serial and press Enter. A printed serial is saved as printed. A MAC is saved as AA:BB:CC:DD:EE:FF.
       </p>
       {cameraOpen ? (
         <div className="mt-3 overflow-hidden rounded-lg border border-line bg-black">
-          <video ref={videoRef} className="aspect-[4/3] w-full bg-black object-cover" muted playsInline autoPlay />
+          <div className="relative">
+            <video ref={videoRef} className="aspect-[4/3] w-full bg-black object-cover" muted playsInline autoPlay />
+            <div className="pointer-events-none absolute inset-x-5 top-1/2 h-[30%] -translate-y-1/2 rounded-md border-2 border-white shadow-[0_0_0_999px_rgba(0,0,0,0.45)]" />
+          </div>
           <div className="flex items-center justify-between gap-3 px-3 py-2">
-            <p className="text-sm text-white">Point the camera at the serial or MAC barcode.</p>
+            <p className="text-sm text-white">Line the printed barcode up in the frame. Letters and numbers are kept.</p>
             <button type="button" className="shrink-0 text-sm font-medium text-kodi-orange" onClick={stopCamera}>
               Close
             </button>
