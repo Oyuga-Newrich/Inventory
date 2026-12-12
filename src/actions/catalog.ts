@@ -310,9 +310,9 @@ export async function addCustomerNow(formData: FormData) {
     const customer = await insertCustomer(user.organizationId, formData);
     revalidatePath("/customers");
     revalidatePath("/schedule");
-    return { id: customer.id, name: customer.name, location: customer.location };
+    return { ok: true as const, id: customer.id, name: customer.name, location: customer.location };
   } catch (error) {
-    if (error instanceof AppError) return { error: error.message };
+    if (error instanceof AppError) return { ok: false as const, error: error.message };
     throw error;
   }
 }

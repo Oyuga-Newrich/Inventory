@@ -138,7 +138,7 @@ export function JobsBoard({
     data.set("location", location);
     try {
       const result = await addCustomerNow(data);
-      if ("error" in result) {
+      if (!result.ok) {
         setCustomerError(result.error);
         return;
       }
