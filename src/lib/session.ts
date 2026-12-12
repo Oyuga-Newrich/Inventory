@@ -77,7 +77,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
 
 export async function requireUser() {
   const user = await getCurrentUser();
-  if (!user) redirect("/login");
+  if (!user) redirect("/logout");
   return user;
 }
 

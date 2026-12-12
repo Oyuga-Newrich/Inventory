@@ -6,6 +6,7 @@ import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
+import { openVehicleJob } from "@/lib/crew";
 import { clearSession, getCurrentUser, requireRole, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
@@ -112,8 +113,12 @@ export async function login(formData: FormData) {
     }
     if (user.role === "SYSTEM") next = "/system";
     if (user.role === "TECHNICIAN") {
-      next = "/vehicles";
-      await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
+      const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
+      if (open) next = "/schedule";
+      else {
+        next = "/vehicles";
+        await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
+      }
     }
     await setSession({
       userId: user.id,
@@ -134,7 +139,8 @@ export async function login(formData: FormData) {
 export async function logout() {
   const user = await getCurrentUser();
   if (user?.role === "TECHNICIAN") {
-    await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
+    const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
+    if (!open) await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
   }
   await clearSession();
   redirect("/login");

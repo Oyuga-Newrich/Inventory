@@ -183,6 +183,7 @@ export async function deleteCompany(formData: FormData) {
     if (!organization.suspended) throw new AppError("Suspend the company before deleting it");
     await prisma.$transaction(async (tx) => {
       await tx.movement.deleteMany({ where: { organizationId } });
+      await tx.jobEquipment.deleteMany({ where: { organizationId } });
       await tx.jobItem.deleteMany({ where: { organizationId } });
       await tx.job.deleteMany({ where: { organizationId } });
       await tx.serialUnit.deleteMany({ where: { organizationId } });

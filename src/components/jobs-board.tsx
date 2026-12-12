@@ -4,6 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { JobKind, JobStatus, TrackingMode } from "@prisma/client";
 import { addCustomerNow } from "@/actions/catalog";
+import { CallCustomer } from "@/components/call-customer";
 import { completeJob, createJob, progressJob, updateJob } from "@/actions/jobs";
 import { SubmitButton } from "@/components/submit-button";
 import { Field } from "@/components/ui";
@@ -19,10 +20,12 @@ export type BoardJob = {
   startMinute: number;
   customerId: string | null;
   customerName: string;
+  customerPhone: string;
   location: string;
   place: string;
   assigneeId: string | null;
   assigneeName: string;
+  vehicleId: string | null;
   items: {
     id: string;
     productId: string;
@@ -531,6 +534,7 @@ function JobDetail({
         <span className="text-ink-soft">Customer: </span>
         {customerLine}
       </p>
+      {job.customerPhone ? <CallCustomer phone={job.customerPhone} /> : null}
       <p>
         <span className="text-ink-soft">Technician: </span>
         {job.assigneeName || "Unassigned"}
@@ -592,7 +596,9 @@ function JobDetail({
           <form action={completeJob}>
             <Keep week={week} who={who} view={view} />
             <input type="hidden" name="jobId" value={job.id} />
-            <SubmitButton disabled={Boolean(shortItem) || Boolean(serialItem)}>Complete and issue stock</SubmitButton>
+            <SubmitButton disabled={!job.vehicleId && (Boolean(shortItem) || Boolean(serialItem))}>
+              {job.vehicleId ? "Complete job" : "Complete and issue stock"}
+            </SubmitButton>
           </form>
         ) : null}
       </div>

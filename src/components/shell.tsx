@@ -24,9 +24,11 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/company", label: "Company", roles: ["ADMIN"] },
 ];
 
-export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
+export function Shell({ user, lockToJob = false, children }: { user: CurrentUser; lockToJob?: boolean; children: React.ReactNode }) {
   const mustChooseCar = user.role === "TECHNICIAN" && !user.activeVehicleId;
-  const items = user.role === "SYSTEM"
+  const items = lockToJob
+    ? [{ href: "/schedule", label: "Jobs" }]
+    : user.role === "SYSTEM"
     ? [{ href: "/system", label: "Companies" }]
     : mustChooseCar
     ? [{ href: "/settings", label: "Settings" }]

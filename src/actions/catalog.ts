@@ -16,6 +16,7 @@ import {
   warehouseViewQuery,
   trackingFrom,
 } from "@/lib/form";
+import { openVehicleJob } from "@/lib/crew";
 import { requireRole } from "@/lib/session";
 import { assertSettingValue } from "@/lib/settings";
 
@@ -268,6 +269,10 @@ export async function selectVehicle(formData: FormData) {
       where: { id: vehicleId, organizationId: user.organizationId },
     });
     if (!vehicle) throw new AppError("Choose a vehicle in your company");
+    const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
+    if (open && vehicle.id !== user.activeVehicleId) {
+      throw new AppError("Finish the job on this car before changing vehicles");
+    }
     await prisma.user.update({
       where: { id: user.userId },
       data: { activeVehicleId: vehicle.id },

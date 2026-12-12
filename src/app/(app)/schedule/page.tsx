@@ -1,3 +1,4 @@
+import { CrewJob } from "@/components/crew-job";
 import { Flash } from "@/components/ui";
 import { JobsBoard, type BoardJob } from "@/components/jobs-board";
 import { prisma } from "@/lib/db";
@@ -12,6 +13,83 @@ export default async function SchedulePage({
   const user = await requireUser();
   const params = await searchParams;
   const organizationId = user.organizationId;
+  if (user.role === "TECHNICIAN" && user.activeVehicleId) {
+    const active = await prisma.job.findFirst({
+      where: { organizationId, vehicleId: user.activeVehicleId, status: "ON_SITE" },
+      include: {
+        customer: true,
+        site: true,
+        hotspot: true,
+        vehicle: true,
+        equipment: { include: { product: true, serial: true }, orderBy: { id: "asc" } },
+      },
+    });
+    if (active) {
+      const [crew, serials, balances] = await Promise.all([
+        prisma.user.findMany({
+          where: { organizationId, activeVehicleId: user.activeVehicleId, role: "TECHNICIAN" },
+          select: { name: true },
+          orderBy: { name: "asc" },
+        }),
+        prisma.serialUnit.findMany({
+          where: { organizationId, vehicleId: user.activeVehicleId, status: "ON_VEHICLE" },
+          include: { product: true },
+          orderBy: { serialNumber: "asc" },
+        }),
+        prisma.stockBalance.findMany({
+          where: { organizationId, holderType: "VEHICLE", holderId: user.activeVehicleId, quantity: { gt: 0 } },
+          include: { product: true },
+          orderBy: { product: { name: "asc" } },
+        }),
+      ]);
+      const usedSerials = new Set(active.equipment.map((item) => item.serialUnitId).filter((id): id is string => Boolean(id)));
+      const usedQuantity = new Map<string, number>();
+      for (const item of active.equipment) {
+        if (!item.serialUnitId) usedQuantity.set(item.productId, (usedQuantity.get(item.productId) ?? 0) + item.quantity);
+      }
+      const options = [
+        ...balances
+          .filter((row) => row.product.tracking === "QUANTITY" && row.quantity - (usedQuantity.get(row.productId) ?? 0) > 0)
+          .map((row) => ({
+            value: `q:${row.productId}`,
+            label: `${row.product.name} · ${row.quantity - (usedQuantity.get(row.productId) ?? 0)} on the car`,
+            quantity: true,
+          })),
+        ...serials
+          .filter((serial) => !usedSerials.has(serial.id))
+          .map((serial) => ({
+            value: `s:${serial.id}`,
+            label: `${serial.product.name} · ${serial.serialNumber}`,
+            quantity: false,
+          })),
+      ];
+      return (
+        <div>
+          <Flash error={params.error} ok={params.ok} />
+          <CrewJob
+            job={{
+              id: active.id,
+              title: active.title,
+              kind: active.kind,
+              day: dayKeyFromDate(active.scheduledOn),
+              startMinute: active.startMinute,
+              customerName: active.customer?.name ?? "",
+              customerPhone: active.customer?.phone ?? "",
+              place: active.location || active.site?.name || active.hotspot?.name || "",
+              note: active.note,
+              vehicleLabel: active.vehicle ? `${active.vehicle.name} · ${active.vehicle.plate}` : "This car",
+            }}
+            crew={crew.map((person) => person.name)}
+            options={options}
+            equipment={active.equipment.map((item) => ({
+              id: item.id,
+              label: item.serial ? `${item.product.name} · ${item.serial.serialNumber}` : `${item.quantity} × ${item.product.name}`,
+            }))}
+          />
+        </div>
+      );
+    }
+  }
   const focus = parseDayKey(params.week || params.day);
   const week = weekStartKey(focus);
   const view = params.view === "list" ? "list" : "week";
@@ -72,10 +150,12 @@ export default async function SchedulePage({
     startMinute: job.startMinute,
     customerId: job.customerId,
     customerName: job.customer?.name ?? job.site?.customer.name ?? "",
+    customerPhone: job.customer?.phone || job.site?.customer.phone || "",
     location: job.location,
     place: job.location || job.site?.name || job.hotspot?.name || "",
     assigneeId: job.assigneeId,
     assigneeName: job.assignee?.name || job.assigneeName,
+    vehicleId: job.vehicleId,
     items: job.items.map((item) => ({
       id: item.id,
       productId: item.productId,

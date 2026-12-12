@@ -5,8 +5,9 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { idFrom, noteFrom, requiredText, returnPath, scheduleListQuery } from "@/lib/form";
 import { dayKeyFromDate, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, weekStartKey } from "@/lib/jobs";
+import { openVehicleJob } from "@/lib/crew";
 import { issueJobEquipment } from "@/lib/stock";
-import { requireRole } from "@/lib/session";
+import { requireRole, type CurrentUser } from "@/lib/session";
 
 const jobInclude = {
   site: { include: { customer: true } },
@@ -129,7 +130,8 @@ export async function progressJob(formData: FormData) {
       }
       const next = statusFrom(String(formData.get("status") ?? ""));
       const note = noteFrom(formData);
-      if (user.role === "TECHNICIAN" && job.assigneeId && job.assigneeId !== user.userId) {
+      const onCrew = user.role === "TECHNICIAN" && Boolean(user.activeVehicleId) && job.vehicleId === user.activeVehicleId;
+      if (user.role === "TECHNICIAN" && job.assigneeId && job.assigneeId !== user.userId && !onCrew) {
         throw new AppError("That job is assigned to someone else");
       }
       if (next === "NOTE") {
@@ -141,7 +143,7 @@ export async function progressJob(formData: FormData) {
         return "Note saved";
       }
       if (next === "CANCELLED") {
-        if (user.role === "TECHNICIAN") throw new AppError("You do not have access to cancel this job");
+        if (user.role === "TECHNICIAN" && !onCrew) throw new AppError("You do not have access to cancel this job");
         if (String(formData.get("confirm") ?? "") !== "yes") throw new AppError("Confirm that this job should be cancelled");
       } else if (user.role === "TECHNICIAN" && next !== "ON_SITE" && next !== "DONE") {
         throw new AppError("Choose what happened on this job");
@@ -152,9 +154,29 @@ export async function progressJob(formData: FormData) {
       if (next === "DONE" && job.status !== "SCHEDULED" && job.status !== "ON_SITE") {
         throw new AppError("That job is already closed");
       }
+      if (next === "ON_SITE" && user.role === "TECHNICIAN") {
+        if (!user.activeVehicleId) throw new AppError("Choose the car you are in");
+        const busy = await openVehicleJob(user.organizationId, user.activeVehicleId);
+        if (busy) throw new AppError("Finish the job already on this car before starting another");
+        await prisma.job.update({
+          where: { id: job.id },
+          data: {
+            status: "ON_SITE",
+            vehicleId: user.activeVehicleId,
+            assigneeId: job.assigneeId ?? user.userId,
+            assigneeName: job.assigneeName || user.name,
+            ...(note ? { note } : {}),
+          },
+        });
+        return "Job is on this car";
+      }
       await prisma.job.update({
         where: { id: job.id },
-        data: { status: next, ...(note ? { note } : {}) },
+        data: {
+          status: next,
+          ...(next === "CANCELLED" ? { vehicleId: null } : {}),
+          ...(note ? { note } : {}),
+        },
       });
       if (next === "ON_SITE") return "Job started";
       if (next === "DONE") return "Job marked done";
@@ -176,8 +198,12 @@ export async function completeJob(formData: FormData) {
     if (!job) throw new AppError("That job is not in your company");
     if (job.status === "DONE" || job.status === "CANCELLED") throw new AppError("That job is already closed");
     if (job.status !== "ON_SITE") throw new AppError("Start the job before completing it");
-    if (user.role === "TECHNICIAN" && job.assigneeId && job.assigneeId !== user.userId) {
-      throw new AppError("That job is assigned to someone else");
+    if (user.role === "TECHNICIAN" && job.vehicleId !== user.activeVehicleId) {
+      throw new AppError("That job is on another car");
+    }
+    if (job.vehicleId) {
+      await prisma.job.update({ where: { id: job.id }, data: { status: "DONE" } });
+      return "Job completed";
     }
     const stock = await stockOnHand(
       user.organizationId,
@@ -203,6 +229,112 @@ export async function completeJob(formData: FormData) {
     await prisma.job.update({ where: { id: job.id }, data: { status: "DONE" } });
     return job.items.length > 0 ? "Stock issued and job completed" : "Job completed";
   }, query);
+}
+
+export async function saveJobNote(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/schedule");
+  await runAction(returnTo, async () => {
+    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
+    await prisma.job.update({ where: { id: job.id }, data: { note: noteFrom(formData) } });
+    return "Note saved";
+  });
+}
+
+export async function rescheduleJob(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/schedule");
+  await runAction(returnTo, async () => {
+    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
+    const scheduledOn = scheduledOnFrom(formData);
+    const startMinute = minuteFrom(formData);
+    const note = noteFrom(formData);
+    await prisma.job.update({
+      where: { id: job.id },
+      data: {
+        status: "SCHEDULED",
+        vehicleId: null,
+        scheduledOn,
+        startMinute,
+        ...(note ? { note } : {}),
+      },
+    });
+    return "Job rescheduled";
+  });
+}
+
+export async function assignJobEquipment(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/schedule");
+  await runAction(returnTo, async () => {
+    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
+    if (!job.vehicleId) throw new AppError("Start the job on a car before assigning equipment");
+    const stock = String(formData.get("stock") ?? "");
+    if (stock.startsWith("s:")) {
+      const serialId = stock.slice(2);
+      const serial = await prisma.serialUnit.findFirst({
+        where: { id: serialId, organizationId: user.organizationId, vehicleId: job.vehicleId, status: "ON_VEHICLE" },
+        include: { product: true },
+      });
+      if (!serial) throw new AppError("That unit is not on this car");
+      const taken = await prisma.jobEquipment.findFirst({ where: { jobId: job.id, serialUnitId: serial.id } });
+      if (taken) throw new AppError("That unit is already on this job");
+      await prisma.jobEquipment.create({
+        data: {
+          organizationId: user.organizationId,
+          jobId: job.id,
+          productId: serial.productId,
+          serialUnitId: serial.id,
+          quantity: 1,
+        },
+      });
+      return `${serial.product.name} assigned`;
+    }
+    if (!stock.startsWith("q:")) throw new AppError("Choose equipment from the car");
+    const productId = stock.slice(2);
+    const quantity = Number(String(formData.get("quantity") ?? ""));
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) throw new AppError("Enter a quantity");
+    const balance = await prisma.stockBalance.findFirst({
+      where: { organizationId: user.organizationId, productId, holderType: "VEHICLE", holderId: job.vehicleId },
+      include: { product: true },
+    });
+    if (!balance || balance.product.tracking !== "QUANTITY") throw new AppError("That product is not on this car");
+    const used = await prisma.jobEquipment.aggregate({
+      where: { jobId: job.id, productId, serialUnitId: null },
+      _sum: { quantity: true },
+    });
+    const left = balance.quantity - (used._sum.quantity ?? 0);
+    if (quantity > left) throw new AppError(`Only ${Math.max(0, left)} are still on this car`);
+    await prisma.jobEquipment.create({
+      data: { organizationId: user.organizationId, jobId: job.id, productId, quantity },
+    });
+    return `${balance.product.name} assigned`;
+  });
+}
+
+export async function removeJobEquipment(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/schedule");
+  await runAction(returnTo, async () => {
+    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
+    const equipment = await prisma.jobEquipment.findFirst({
+      where: { id: idFrom(formData, "equipmentId", "Equipment"), jobId: job.id, organizationId: user.organizationId },
+      include: { product: true },
+    });
+    if (!equipment) throw new AppError("That equipment is not on this job");
+    await prisma.jobEquipment.delete({ where: { id: equipment.id } });
+    return `${equipment.product.name} removed`;
+  });
+}
+
+async function crewJob(user: CurrentUser, jobId: string) {
+  const job = await prisma.job.findFirst({ where: { id: jobId, organizationId: user.organizationId } });
+  if (!job) throw new AppError("That job is not in your company");
+  if (job.status !== "ON_SITE") throw new AppError("That job is not in progress");
+  if (user.role === "TECHNICIAN" && job.vehicleId !== user.activeVehicleId) {
+    throw new AppError("That job is on another car");
+  }
+  return job;
 }
 
 async function stockOnHand(organizationId: string, items: { productId: string; tracking: "SERIAL" | "QUANTITY" }[]) {
