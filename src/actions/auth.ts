@@ -53,6 +53,52 @@ export async function signup(formData: FormData) {
   redirect("/dashboard");
 }
 
+export async function systemAdminAvailable() {
+  const existing = await prisma.user.count({ where: { role: "SYSTEM" } });
+  return existing === 0;
+}
+
+export async function createSystemAdmin(formData: FormData) {
+  try {
+    const name = requiredText(formData, "name", "Your name", 80);
+    const email = emailFrom(formData);
+    const password = passwordFrom(formData);
+    const passwordHash = await bcrypt.hash(password, 10);
+    const user = await prisma.$transaction(async (tx) => {
+      const existing = await tx.user.count({ where: { role: "SYSTEM" } });
+      if (existing > 0) throw new AppError("A system admin already exists");
+      await tx.organization.upsert({
+        where: { id: "org_system" },
+        update: { name: "Kodi", suspended: false },
+        create: { id: "org_system", name: "Kodi", plan: "trial", suspended: false },
+      });
+      return tx.user.create({
+        data: {
+          organizationId: "org_system",
+          name,
+          email,
+          passwordHash,
+          role: "SYSTEM",
+        },
+      });
+    });
+    await setSession({
+      userId: user.id,
+      organizationId: user.organizationId,
+      role: user.role,
+      name: user.name,
+      email: user.email,
+    });
+  } catch (error) {
+    if (error instanceof AppError) return { error: error.message };
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      return { error: "That email already has an account" };
+    }
+    throw error;
+  }
+  redirect("/system");
+}
+
 export async function login(formData: FormData) {
   let next = "/dashboard";
   try {

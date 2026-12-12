@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { login } from "@/actions/auth";
-import { Mark, Wordmark } from "@/components/logo";
+import { SystemSetup } from "@/components/system-setup";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Flash, inputClass } from "@/components/ui";
 
@@ -13,14 +13,7 @@ export default async function LoginPage({
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
       <section className="hidden flex-col justify-between bg-sidebar px-10 py-12 text-white lg:flex">
-        <div className="flex items-center gap-3">
-          <Mark size={64} />
-          <div>
-            <p className="text-lg leading-none">
-              <Wordmark tone="light" />
-            </p>
-          </div>
-        </div>
+        <SystemSetup size={64} tone="light" />
         <div>
           <h1 className="max-w-md font-display text-5xl font-semibold leading-none tracking-tight">
             Equipment from the warehouse to the customer site.
@@ -34,13 +27,8 @@ export default async function LoginPage({
       </section>
       <section className="flex items-center justify-center px-6 py-12">
         <div className="w-full max-w-sm">
-          <div className="mb-6 flex items-center gap-2.5 lg:hidden">
-            <Mark size={48} />
-            <div>
-              <p className="text-lg leading-none">
-                <Wordmark />
-              </p>
-            </div>
+          <div className="mb-6 lg:hidden">
+            <SystemSetup size={48} />
           </div>
           <h2 className="text-2xl font-semibold">Sign in</h2>
           <p className="mt-1 text-sm text-ink-soft">Use the account your company admin created.</p>
