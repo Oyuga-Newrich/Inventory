@@ -1,6 +1,6 @@
 @import "tailwindcss";
 
-@theme inline {
+@theme {
   --font-sans: var(--font-dm), ui-sans-serif, system-ui, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   --font-display: var(--font-cormorant), Georgia, serif;
@@ -21,6 +21,36 @@ html {
   color-scheme: light;
 }
 
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) {
+    color-scheme: dark;
+    --color-ink: #e8eef8;
+    --color-ink-soft: #8ea0b8;
+    --color-paper: #0c1424;
+    --color-card: #121a2b;
+    --color-line: #243044;
+    --color-pine: #4c8dff;
+    --color-pine-dark: #3b6fe0;
+    --color-sidebar: #070d18;
+    --color-amber: #f0b429;
+    --color-danger: #f07178;
+  }
+}
+
+html[data-theme="dark"] {
+  color-scheme: dark;
+  --color-ink: #e8eef8;
+  --color-ink-soft: #8ea0b8;
+  --color-paper: #0c1424;
+  --color-card: #121a2b;
+  --color-line: #243044;
+  --color-pine: #4c8dff;
+  --color-pine-dark: #3b6fe0;
+  --color-sidebar: #070d18;
+  --color-amber: #f0b429;
+  --color-danger: #f07178;
+}
+
 body {
   background: var(--color-paper);
   color: var(--color-ink);
@@ -32,4 +62,17 @@ select,
 textarea,
 button {
   font: inherit;
+}
+
+.warehouse-theme {
+  --wh-bg: var(--color-paper);
+  --wh-card: var(--color-card);
+  --wh-line: var(--color-line);
+  --wh-ink: var(--color-ink);
+  --wh-muted: var(--color-ink-soft);
+  --wh-accent: var(--color-pine);
+  --wh-field: var(--color-paper);
+  --wh-pill: var(--color-ink-soft);
+  color: var(--wh-ink);
+  color-scheme: inherit;
 }

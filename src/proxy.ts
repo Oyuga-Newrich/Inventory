@@ -9,12 +9,19 @@ export async function proxy(request: NextRequest) {
   const session = token ? await verifySessionToken(token) : null;
 
   if (PUBLIC_PATHS.has(pathname)) {
-    if (session) return NextResponse.redirect(new URL("/dashboard", request.url));
+    if (session) {
+      const home = session.role === "SYSTEM" ? "/system" : "/dashboard";
+      return NextResponse.redirect(new URL(home, request.url));
+    }
     return NextResponse.next();
   }
 
   if (!session) {
     return NextResponse.redirect(new URL("/login", request.url));
+  }
+
+  if (session.role === "SYSTEM" && !pathname.startsWith("/system")) {
+    return NextResponse.redirect(new URL("/system", request.url));
   }
 
   if (pathname === "/") {

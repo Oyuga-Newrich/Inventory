@@ -376,7 +376,7 @@ export function SerialCapture() {
       ) : (
         <button
           type="button"
-          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 py-2.5 text-base font-medium text-ink md:min-h-0 md:py-2 md:text-sm"
+          className="mt-3 inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-card px-4 py-2.5 text-base font-medium text-ink md:min-h-0 md:py-2 md:text-sm"
           onClick={openCamera}
         >
           Scan with phone camera

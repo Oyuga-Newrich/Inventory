@@ -1,7 +1,7 @@
 import type { SerialStatus } from "@prisma/client";
 
 export const inputClass =
-  "w-full rounded-md border border-line bg-white px-3 py-2.5 text-base outline-none ring-pine/30 placeholder:text-ink-soft/70 focus:border-pine focus:ring-2 md:py-2 md:text-sm";
+  "w-full rounded-md border border-line bg-card px-3 py-2.5 text-base text-ink outline-none ring-pine/30 placeholder:text-ink-soft/70 focus:border-pine focus:ring-2 md:py-2 md:text-sm";
 
 export function PageHeader({ title, description }: { title: string; description?: string }) {
   return (
@@ -48,7 +48,7 @@ export function Flash({ error, ok }: { error?: string; ok?: string }) {
   return (
     <p
       className={`mb-4 rounded-md border px-3 py-2 text-sm ${
-        error ? "border-danger/30 bg-red-50 text-danger" : "border-pine/20 bg-[#eef3fb] text-pine"
+        error ? "border-danger/30 bg-danger/10 text-danger" : "border-pine/20 bg-pine/10 text-pine"
       }`}
     >
       {error ?? ok}
@@ -57,12 +57,12 @@ export function Flash({ error, ok }: { error?: string; ok?: string }) {
 }
 
 const statusTone: Record<SerialStatus, string> = {
-  IN_STOCK: "bg-[#eef3fb] text-pine",
-  ON_VEHICLE: "bg-[#fff4e8] text-amber",
-  TESTING: "bg-violet-50 text-violet-800",
-  INSTALLED: "bg-sky-50 text-sky-800",
-  HOTSPOT: "bg-[#fff4e8] text-kodi-orange",
-  RETIRED: "bg-stone-100 text-ink-soft",
+  IN_STOCK: "bg-pine/10 text-pine",
+  ON_VEHICLE: "bg-amber/15 text-amber",
+  TESTING: "bg-amber/15 text-amber",
+  INSTALLED: "bg-pine/10 text-pine",
+  HOTSPOT: "bg-kodi-orange/15 text-kodi-orange",
+  RETIRED: "bg-ink/5 text-ink-soft",
 };
 
 export function StatusBadge({ status, label }: { status: SerialStatus; label: string }) {

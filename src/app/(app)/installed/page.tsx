@@ -127,7 +127,7 @@ export default async function InstalledPage({
               {filtering ? (
                 <Link
                   href="/installed"
-                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-white px-4 py-2.5 text-base font-medium text-ink md:min-h-0 md:py-2 md:text-sm"
+                  className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-card px-4 py-2.5 text-base font-medium text-ink md:min-h-0 md:py-2 md:text-sm"
                 >
                   Clear
                 </Link>
@@ -270,7 +270,7 @@ export default async function InstalledPage({
                       <li
                         key={unit.id}
                         className={`rounded-lg border px-3 py-3 text-sm md:grid md:grid-cols-[auto_minmax(8rem,1fr)_minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(6rem,0.8fr)_auto] md:items-center md:gap-3 ${
-                          open ? "border-pine bg-[#eef3fb]" : "border-line"
+                          open ? "border-pine bg-pine/10" : "border-line"
                         }`}
                       >
                         <div className="flex items-start gap-3 md:contents">

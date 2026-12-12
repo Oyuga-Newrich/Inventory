@@ -1,6 +1,7 @@
-import type { HolderType, MovementType, Role, SerialStatus, TrackingMode } from "@prisma/client";
+import type { HolderType, JobKind, JobPriority, JobStatus, MovementType, Role, SerialStatus, TrackingMode } from "@prisma/client";
 
 export const ROLE_LABEL: Record<Role, string> = {
+  SYSTEM: "System admin",
   ADMIN: "Admin",
   STOREKEEPER: "Storekeeper",
   TECHNICIAN: "Technician",
@@ -27,6 +28,49 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   UPGRADE: "Upgrade",
   RETRIEVE: "Retrieve",
 };
+
+export const JOB_KIND_LABEL: Record<JobKind, string> = {
+  INSTALLATION: "Install",
+  SUPPORT: "Repair",
+  SURVEY: "Site survey",
+  PICKUP: "Pickup",
+  OUTAGE: "Outage",
+  OTHER: "Other",
+};
+
+export const JOB_STATUS_LABEL: Record<JobStatus, string> = {
+  SCHEDULED: "Scheduled",
+  ON_SITE: "In progress",
+  DONE: "Done",
+  CANCELLED: "Cancelled",
+};
+
+export const JOB_PRIORITY_LABEL: Record<JobPriority, string> = {
+  URGENT: "Urgent",
+  HIGH: "High",
+  NORMAL: "Normal",
+  LOW: "Low",
+};
+
+export const JOB_PRIORITY_RANK: Record<JobPriority, number> = {
+  URGENT: 0,
+  HIGH: 1,
+  NORMAL: 2,
+  LOW: 3,
+};
+
+export function jobPlace(job: {
+  site: { name: string; customer: { name: string } } | null;
+  hotspot: { name: string } | null;
+}) {
+  if (job.site) return `${job.site.customer.name} — ${job.site.name}`;
+  if (job.hotspot) return job.hotspot.name;
+  return "Place removed";
+}
+
+export function assigneeLabel(assignee: { name: string } | null | undefined, savedName = "") {
+  return assignee?.name || savedName || "Unassigned";
+}
 
 export const TRACKING_LABEL: Record<TrackingMode, string> = {
   SERIAL: "Serial number",

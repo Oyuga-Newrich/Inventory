@@ -1,6 +1,7 @@
 "use server";
 
 import { Prisma } from "@prisma/client";
+import { revalidatePath } from "next/cache";
 import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
@@ -12,6 +13,7 @@ import {
   customerListQuery,
   returnPath,
   skuFrom,
+  warehouseViewQuery,
   trackingFrom,
 } from "@/lib/form";
 import { requireRole } from "@/lib/session";
@@ -120,7 +122,33 @@ export async function createWarehouse(formData: FormData) {
       throw error;
     }
     return `${name} added`;
-  });
+  }, returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined);
+}
+
+export async function renameWarehouse(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/warehouses");
+  await runAction(returnTo, async () => {
+    const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
+    const name = requiredText(formData, "name", "Warehouse name", 80);
+    const warehouse = await prisma.warehouse.findFirst({
+      where: { id: warehouseId, organizationId: user.organizationId },
+    });
+    if (!warehouse) throw new AppError("That warehouse is not in your company");
+    if (warehouse.name === name) return "Warehouse name unchanged";
+    try {
+      await prisma.warehouse.update({
+        where: { id: warehouse.id },
+        data: { name },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AppError("A warehouse with that name already exists");
+      }
+      throw error;
+    }
+    return `Renamed to ${name}`;
+  }, returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined);
 }
 
 export async function deleteWarehouse(formData: FormData) {
@@ -154,7 +182,7 @@ export async function deleteWarehouse(formData: FormData) {
       await tx.warehouse.delete({ where: { id: warehouse.id } });
     });
     return `${warehouse.name} deleted`;
-  });
+  }, returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined);
 }
 
 export async function createVehicle(formData: FormData) {
@@ -248,36 +276,45 @@ export async function selectVehicle(formData: FormData) {
   });
 }
 
+async function insertCustomer(organizationId: string, formData: FormData) {
+  const name = requiredText(formData, "name", "Customer name", 80);
+  const accountNumber = requiredText(formData, "accountNumber", "Account number", 40);
+  const phone = requiredText(formData, "phone", "Phone", 40);
+  const location = optionalText(formData, "location", 120);
+  try {
+    return await prisma.customer.create({
+      data: { organizationId, name, accountNumber, phone, location },
+    });
+  } catch (error) {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+      throw new AppError("That account number is already used");
+    }
+    throw error;
+  }
+}
+
 export async function createCustomer(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
   const returnTo = returnPath(formData, "/customers");
   const query = returnTo === "/customers" ? customerListQuery(formData) : undefined;
   await runAction(returnTo, async () => {
-    const name = requiredText(formData, "name", "Customer name", 80);
-    const enteredAccount = optionalText(formData, "accountNumber", 40);
-    if (user.role === "TECHNICIAN" && !enteredAccount) {
-      throw new AppError("Account number is required");
-    }
-    const accountNumber = enteredAccount || `FIELD-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
-    const phone = optionalText(formData, "phone", 40);
-    try {
-      const customer = await prisma.customer.create({
-        data: {
-          organizationId: user.organizationId,
-          name,
-          accountNumber,
-          phone,
-        },
-      });
-      query?.set("id", customer.id);
-    } catch (error) {
-      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-        throw new AppError("That account number is already used");
-      }
-      throw error;
-    }
-    return `${name} added`;
+    const customer = await insertCustomer(user.organizationId, formData);
+    query?.set("id", customer.id);
+    return `${customer.name} added`;
   }, query);
+}
+
+export async function addCustomerNow(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  try {
+    const customer = await insertCustomer(user.organizationId, formData);
+    revalidatePath("/customers");
+    revalidatePath("/schedule");
+    return { id: customer.id, name: customer.name, location: customer.location };
+  } catch (error) {
+    if (error instanceof AppError) return { error: error.message };
+    throw error;
+  }
 }
 
 export async function createSite(formData: FormData) {

@@ -995,3 +995,66 @@ export async function retireSerial(input: {
     });
   });
 }
+
+export async function issueJobEquipment(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  jobId: string;
+  vehicleId: string;
+  lines: { productId: string; quantity: number }[];
+  note: string;
+}) {
+  if (input.lines.length === 0) return;
+  await prisma.$transaction(async (tx) => {
+    await vehicleInCompany(tx, input.organizationId, input.vehicleId);
+    for (const line of input.lines) {
+      const product = await productInCompany(tx, input.organizationId, line.productId);
+      if (product.tracking !== "QUANTITY") {
+        throw new AppError(`${product.name} is tracked by serial number. Issue it from the Issue page.`);
+      }
+      const source = await tx.stockBalance.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          productId: product.id,
+          holderType: "WAREHOUSE",
+          quantity: { gte: line.quantity },
+        },
+        orderBy: { quantity: "desc" },
+      });
+      if (!source) {
+        throw new AppError(`Not enough ${product.name} is together in one warehouse to issue.`);
+      }
+      await changeBalance(tx, {
+        organizationId: input.organizationId,
+        productId: product.id,
+        holderType: "WAREHOUSE",
+        holderId: source.holderId,
+        delta: -line.quantity,
+      });
+      await changeBalance(tx, {
+        organizationId: input.organizationId,
+        productId: product.id,
+        holderType: "VEHICLE",
+        holderId: input.vehicleId,
+        delta: line.quantity,
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "ISSUE",
+          productId: product.id,
+          quantity: line.quantity,
+          fromHolderType: "WAREHOUSE",
+          fromHolderId: source.holderId,
+          toHolderType: "VEHICLE",
+          toHolderId: input.vehicleId,
+          actorId: input.actorId,
+          actorName: input.actorName,
+          jobId: input.jobId,
+          note: input.note || `Issued for ${product.name}`,
+        },
+      });
+    }
+  });
+}

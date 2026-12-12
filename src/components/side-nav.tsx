@@ -71,7 +71,7 @@ export function SideNav({
           {open ? "Close" : "Menu"}
         </button>
       </div>
-      <nav className="hidden flex-col gap-1 md:flex">
+      <nav className="hidden min-h-0 flex-1 flex-col gap-1 overflow-hidden md:flex">
         <NavLinks items={items} pathname={pathname} />
       </nav>
       {mounted && open
@@ -89,7 +89,7 @@ export function SideNav({
                 className="fixed inset-x-0 bottom-0 z-[80] flex flex-col bg-sidebar px-3 pt-2 text-white pb-[max(0.75rem,env(safe-area-inset-bottom))]"
                 style={{ top }}
               >
-                <NavLinks items={items} pathname={pathname} />
+                <NavLinks items={items} pathname={pathname} scroll />
                 {trailing ? <div className="mt-1 shrink-0 border-t border-white/10 pt-1">{trailing}</div> : null}
               </nav>
             </div>,
@@ -103,14 +103,16 @@ export function SideNav({
 function NavLinks({
   items,
   pathname,
+  scroll = false,
 }: {
   items: { href: string; label: string }[];
   pathname: string;
+  scroll?: boolean;
 }) {
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto">
+    <div className={`flex min-h-0 flex-1 flex-col gap-1 md:gap-1.5 ${scroll ? "overflow-y-auto" : "overflow-hidden"}`}>
       {items.map((item) => {
-        const active = pathname === item.href;
+        const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
         return (
           <Link
             key={item.href}

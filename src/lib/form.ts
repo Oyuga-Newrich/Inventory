@@ -16,11 +16,19 @@ export const RETURN_PATHS = new Set([
   "/team",
   "/company",
   "/settings",
+  "/schedule",
+  "/system",
 ]);
 
 export function returnPath(formData: FormData, fallback: string) {
   const value = String(formData.get("returnTo") ?? "");
   return RETURN_PATHS.has(value) ? value : fallback;
+}
+
+/** Company detail pages live under /system/[id]. */
+export function systemPath(value: string) {
+  if (value === "/system" || /^\/system\/[A-Za-z0-9_-]{1,40}$/.test(value)) return value;
+  return null;
 }
 
 /** Filters to put back on /customers after adding a customer or a site. */
@@ -140,6 +148,28 @@ export function deltaFrom(formData: FormData) {
   if (delta === 0) throw new AppError("Enter a change other than zero");
   if (Math.abs(delta) > 1_000_000) throw new AppError("That change is too large");
   return delta;
+}
+
+/** Day and person filter to put back on /schedule. */
+export function scheduleListQuery(formData: FormData) {
+  const params = new URLSearchParams();
+  const day = String(formData.get("keep_week") ?? formData.get("keep_day") ?? "").trim();
+  const who = String(formData.get("keep_who") ?? "").trim();
+  const view = String(formData.get("keep_view") ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(day)) params.set("week", day);
+  if (view === "week" || view === "list") params.set("view", view);
+  if (who === "all" || who === "unassigned" || (/^[a-z0-9]+$/i.test(who) && who.length <= 40)) {
+    params.set("who", who);
+  }
+  return params;
+}
+
+/** Selected warehouse to put back on /warehouses. */
+export function warehouseViewQuery(formData: FormData) {
+  const params = new URLSearchParams();
+  const view = String(formData.get("keep_view") ?? "").trim();
+  if (view === "vehicles" || (/^[a-z0-9]+$/i.test(view) && view.length <= 40)) params.set("view", view);
+  return params;
 }
 
 export function noteFrom(formData: FormData) {

@@ -2,6 +2,7 @@ import { updateOrganization } from "@/actions/auth";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Field, Flash, PageHeader, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
+import { planLabel } from "@/lib/plans";
 import { requireRole } from "@/lib/session";
 
 export default async function CompanyPage({
@@ -28,7 +29,7 @@ export default async function CompanyPage({
           <Field label="Company name">
             <input name="name" required defaultValue={organization.name} className={inputClass} />
           </Field>
-          <p className="text-sm text-ink-soft">Plan: {organization.plan}</p>
+          <p className="text-sm text-ink-soft">Plan: {planLabel(organization.plan)}</p>
           <div>
             <SubmitButton>Save name</SubmitButton>
           </div>

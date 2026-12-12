@@ -12,6 +12,7 @@ import {
   quantityFrom,
   returnPath,
   serialIdsFrom,
+  warehouseViewQuery,
 } from "@/lib/form";
 import { requireRole, type CurrentUser } from "@/lib/session";
 import {
@@ -290,25 +291,37 @@ export async function returnInstalledAction(formData: FormData) {
 export async function moveWarehouseAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/warehouses");
+  const query = returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined;
   await runAction(returnTo, async () => {
-    const serialId = String(formData.get("serialId") ?? "").trim();
+    const serialIds = serialIdsFrom(formData);
     const productId = String(formData.get("productId") ?? "").trim();
-    return moveBetweenWarehouses({
+    const shared = {
       organizationId: user.organizationId,
       actorId: user.userId,
       fromWarehouseId: idFrom(formData, "fromWarehouseId", "Warehouse"),
       toWarehouseId: idFrom(formData, "toWarehouseId", "Destination warehouse"),
-      serialId: serialId || null,
-      productId: productId || null,
-      quantity: productId && !serialId ? quantityFrom(formData) : null,
       note: noteFrom(formData),
+    };
+    if (serialIds.length > 1) {
+      if (serialIds.length > 200) throw new AppError("Move up to 200 units at a time");
+      for (const serialId of serialIds) {
+        await moveBetweenWarehouses({ ...shared, serialId, productId: null, quantity: null });
+      }
+      return `Moved ${serialIds.length} units.`;
+    }
+    return moveBetweenWarehouses({
+      ...shared,
+      serialId: serialIds[0] || null,
+      productId: productId || null,
+      quantity: productId && serialIds.length === 0 ? quantityFrom(formData) : null,
     });
-  });
+  }, query);
 }
 
 export async function adjustAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/warehouses");
+  const query = returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined;
   await runAction(returnTo, async () => {
     const delta = deltaFrom(formData);
     await adjustStock({
@@ -320,23 +333,29 @@ export async function adjustAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return delta > 0 ? `Added ${delta}` : `Removed ${Math.abs(delta)}`;
-  });
+  }, query);
 }
 
 export async function retireAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/warehouses");
-  const query = returnTo === "/installed" ? installedListQuery(formData) : undefined;
+  const query = returnTo === "/installed" ? installedListQuery(formData) : returnTo === "/warehouses" ? warehouseViewQuery(formData) : undefined;
   await runAction(returnTo, async () => {
     if (String(formData.get("confirm") ?? "") !== "yes") {
       throw new AppError("Confirm that this unit should be retired");
     }
-    await retireSerial({
-      organizationId: user.organizationId,
-      actorId: user.userId,
-      serialId: idFrom(formData, "serialId", "Serial unit"),
-      note: noteFrom(formData),
-    });
-    return "Unit retired";
+    const serialIds = serialIdsFrom(formData);
+    if (serialIds.length === 0) throw new AppError("Serial unit is required");
+    if (serialIds.length > 200) throw new AppError("Retire up to 200 units at a time");
+    const note = noteFrom(formData);
+    for (const serialId of serialIds) {
+      await retireSerial({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        serialId,
+        note,
+      });
+    }
+    return serialIds.length === 1 ? "Unit retired" : `${serialIds.length} units retired`;
   }, query);
 }

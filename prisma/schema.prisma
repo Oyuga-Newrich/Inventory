@@ -11,6 +11,7 @@ model Organization {
   id        String   @id @default(cuid())
   name      String
   plan      String   @default("trial")
+  suspended Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
@@ -25,6 +26,7 @@ model Organization {
   balances   StockBalance[]
   movements  Movement[]
   settings   SettingOption[]
+  jobs       Job[]
 }
 
 model User {
@@ -39,7 +41,8 @@ model User {
   activeVehicle   Vehicle?     @relation("UserVehicle", fields: [activeVehicleId], references: [id], onDelete: SetNull)
   createdAt       DateTime     @default(now())
 
-  movements Movement[] @relation("MovementActor")
+  movements    Movement[] @relation("MovementActor")
+  assignedJobs Job[]      @relation("JobAssignee")
 
   @@index([organizationId])
 }
@@ -84,6 +87,7 @@ model Product {
   serials        SerialUnit[]
   balances       StockBalance[]
   movements      Movement[]
+  jobItems       JobItem[]
 
   @@unique([organizationId, sku])
   @@index([organizationId])
@@ -96,8 +100,10 @@ model Customer {
   name           String
   accountNumber  String
   phone          String       @default("")
+  location       String       @default("")
   createdAt      DateTime     @default(now())
   sites          Site[]
+  jobs           Job[]
 
   @@unique([organizationId, accountNumber])
   @@index([organizationId])
@@ -114,6 +120,7 @@ model Site {
   createdAt      DateTime     @default(now())
   serials        SerialUnit[]
   movements      Movement[]
+  jobs           Job[]
 
   @@index([organizationId])
   @@unique([customerId])
@@ -128,6 +135,7 @@ model Hotspot {
   createdAt      DateTime     @default(now())
   serials        SerialUnit[]
   movements      Movement[]
+  jobs           Job[]
 
   @@unique([organizationId, name])
   @@index([organizationId])
@@ -195,9 +203,56 @@ model Movement {
   actor          User?         @relation("MovementActor", fields: [actorId], references: [id], onDelete: SetNull)
   actorName      String        @default("")
   note           String        @default("")
+  jobId          String?
+  job            Job?          @relation(fields: [jobId], references: [id], onDelete: SetNull)
   createdAt      DateTime      @default(now())
 
   @@index([organizationId, createdAt])
+  @@index([jobId])
+}
+
+model Job {
+  id             String      @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  title          String      @default("")
+  kind           JobKind
+  status         JobStatus   @default(SCHEDULED)
+  priority       JobPriority @default(NORMAL)
+  scheduledOn    DateTime
+  startMinute    Int         @default(540)
+  siteId         String?
+  site           Site?       @relation(fields: [siteId], references: [id], onDelete: Restrict)
+  hotspotId      String?
+  hotspot        Hotspot?    @relation(fields: [hotspotId], references: [id], onDelete: Restrict)
+  customerId     String?
+  customer       Customer?   @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  assigneeId     String?
+  assignee       User?       @relation("JobAssignee", fields: [assigneeId], references: [id], onDelete: SetNull)
+  assigneeName   String      @default("")
+  location       String      @default("")
+  note           String      @default("")
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+  movements      Movement[]
+  items          JobItem[]
+
+  @@index([organizationId, scheduledOn])
+  @@index([assigneeId])
+  @@index([customerId])
+}
+
+model JobItem {
+  id             String       @id @default(cuid())
+  organizationId String
+  jobId          String
+  job            Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  productId      String
+  product        Product      @relation(fields: [productId], references: [id], onDelete: Restrict)
+  quantity       Int
+
+  @@index([jobId])
+  @@index([productId])
 }
 
 model SettingOption {
@@ -213,6 +268,7 @@ model SettingOption {
 }
 
 enum Role {
+  SYSTEM
   ADMIN
   STOREKEEPER
   TECHNICIAN
@@ -248,4 +304,27 @@ enum MovementType {
   TEST
   UPGRADE
   RETRIEVE
+}
+
+enum JobKind {
+  INSTALLATION
+  SUPPORT
+  OUTAGE
+  OTHER
+  SURVEY
+  PICKUP
+}
+
+enum JobStatus {
+  SCHEDULED
+  ON_SITE
+  DONE
+  CANCELLED
+}
+
+enum JobPriority {
+  URGENT
+  HIGH
+  NORMAL
+  LOW
 }

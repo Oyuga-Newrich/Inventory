@@ -54,6 +54,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
   if (!user || user.organizationId !== payload.organizationId) {
     return null;
   }
+  if (user.organization.suspended && user.role !== "SYSTEM") {
+    return null;
+  }
 
   const vehicle =
     user.activeVehicle && user.activeVehicle.organizationId === user.organizationId

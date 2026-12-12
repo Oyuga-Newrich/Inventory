@@ -54,15 +54,19 @@ export async function signup(formData: FormData) {
 }
 
 export async function login(formData: FormData) {
-  let technician = false;
+  let next = "/dashboard";
   try {
     const email = emailFrom(formData);
     const password = String(formData.get("password") ?? "");
-    const user = await prisma.user.findUnique({ where: { email } });
+    const user = await prisma.user.findUnique({ where: { email }, include: { organization: true } });
     const matches = user ? await bcrypt.compare(password, user.passwordHash) : false;
     if (!user || !matches) throw new AppError("Email or password is incorrect");
-    technician = user.role === "TECHNICIAN";
-    if (technician) {
+    if (user.organization.suspended && user.role !== "SYSTEM") {
+      throw new AppError("This company is suspended");
+    }
+    if (user.role === "SYSTEM") next = "/system";
+    if (user.role === "TECHNICIAN") {
+      next = "/vehicles";
       await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
     }
     await setSession({
@@ -78,7 +82,7 @@ export async function login(formData: FormData) {
     }
     throw error;
   }
-  redirect(technician ? "/vehicles" : "/dashboard");
+  redirect(next);
 }
 
 export async function logout() {

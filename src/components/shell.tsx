@@ -1,6 +1,7 @@
 import { logout } from "@/actions/auth";
 import { Mark, Wordmark } from "@/components/logo";
 import { SideNav } from "@/components/side-nav";
+import { ThemeSwitch } from "@/components/theme-switch";
 import type { Role } from "@/lib/auth-token";
 import { ROLE_LABEL } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
@@ -13,6 +14,7 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
   { href: "/receive", label: "Receive", roles: ["ADMIN", "STOREKEEPER"] },
   { href: "/issue", label: "Issue", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/customers", label: "Customers", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/schedule", label: "Jobs", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/installed", label: "Installed", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/hotspots", label: "Hotspots", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/returns", label: "Returns", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
@@ -24,7 +26,9 @@ const NAV: { href: string; label: string; roles: Role[] }[] = [
 
 export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const mustChooseCar = user.role === "TECHNICIAN" && !user.activeVehicleId;
-  const items = mustChooseCar
+  const items = user.role === "SYSTEM"
+    ? [{ href: "/system", label: "Companies" }]
+    : mustChooseCar
     ? [{ href: "/settings", label: "Settings" }]
     : NAV.filter((item) => item.roles.includes(user.role)).map(({ href, label }) => ({
         href,
@@ -33,7 +37,7 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
-      <aside className="sticky top-0 z-30 flex flex-col gap-3 bg-sidebar px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white md:static md:min-h-screen md:gap-6 md:px-3 md:py-5 md:pb-16">
+      <aside className="sticky top-0 z-30 flex flex-col gap-3 bg-sidebar px-3 pt-[max(0.75rem,env(safe-area-inset-top))] pb-3 text-white md:h-screen md:gap-4 md:overflow-hidden md:px-3 md:py-5">
         <SideNav
           items={items}
           leading={
@@ -51,17 +55,21 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
             </div>
           }
           trailing={
-            <form action={logout}>
-              <button type="submit" className="w-full rounded-md px-3 py-3 text-left text-sm text-white/80">
-                Sign out
-              </button>
-            </form>
+            <div className="grid gap-2 px-1 py-2">
+              <ThemeSwitch />
+              <form action={logout}>
+                <button type="submit" className="w-full rounded-md px-2 py-2 text-left text-sm text-white/80">
+                  Sign out
+                </button>
+              </form>
+            </div>
           }
         />
-        <div className="mt-auto hidden border-t border-white/10 pt-4 md:block">
-          <p className="px-1 text-sm font-medium">{user.name}</p>
+        <div className="mt-auto hidden shrink-0 border-t border-white/10 pt-3 md:block">
+          <ThemeSwitch />
+          <p className="mt-3 px-1 text-sm font-medium">{user.name}</p>
           <p className="px-1 text-xs text-white/60">{ROLE_LABEL[user.role]}</p>
-          <form action={logout} className="mt-3">
+          <form action={logout} className="mt-2">
             <button type="submit" className="rounded-md px-1 text-sm text-white/80 hover:text-white">
               Sign out
             </button>

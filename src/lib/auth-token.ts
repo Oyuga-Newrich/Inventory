@@ -3,7 +3,7 @@ import { workDayKey } from "@/lib/workday";
 
 export const SESSION_COOKIE = "fieldstock_session";
 
-export const ROLES = ["ADMIN", "STOREKEEPER", "TECHNICIAN"] as const;
+export const ROLES = ["SYSTEM", "ADMIN", "STOREKEEPER", "TECHNICIAN"] as const;
 export type Role = (typeof ROLES)[number];
 
 export type SessionPayload = {
