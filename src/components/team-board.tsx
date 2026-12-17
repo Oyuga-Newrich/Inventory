@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { createPortal } from "react-dom";
-import { assignTeamVehicle, createTeamMember, deleteTeamMember, resetTeamPassword, setTeamDeactivated, updateTeamRole } from "@/actions/auth";
+import { assignTeamVehicle, createTeamMember, deleteTeamMember, resetTeamPassword, setTeamDeactivated, updateTeamNickname, updateTeamRole } from "@/actions/auth";
 import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, inputClass } from "@/components/ui";
@@ -15,6 +15,7 @@ type TeamRole = "ADMIN" | "NOC" | "STOREKEEPER" | "TECHNICIAN";
 export type TeamMemberRow = {
   id: string;
   name: string;
+  nickname: string;
   email: string;
   role: TeamRole;
   vehicleId: string | null;
@@ -57,6 +58,7 @@ export function TeamBoard({
   const [editing, setEditing] = useState<TeamMemberRow | null>(null);
   const [assigning, setAssigning] = useState<TeamMemberRow | null>(null);
   const [resetting, setResetting] = useState<TeamMemberRow | null>(null);
+  const [naming, setNaming] = useState<TeamMemberRow | null>(null);
   const [deactivating, setDeactivating] = useState<TeamMemberRow | null>(null);
   const [deleting, setDeleting] = useState<TeamMemberRow | null>(null);
 
@@ -65,7 +67,11 @@ export function TeamBoard({
     return members.filter((member) => {
       if (role !== "all" && member.role !== role) return false;
       if (!needle) return true;
-      return member.name.toLowerCase().includes(needle) || member.email.toLowerCase().includes(needle);
+      return (
+        member.name.toLowerCase().includes(needle) ||
+        member.nickname.toLowerCase().includes(needle) ||
+        member.email.toLowerCase().includes(needle)
+      );
     });
   }, [members, query, role]);
 
@@ -137,6 +143,7 @@ export function TeamBoard({
                     {member.name}
                     {member.isYou ? <span className="font-normal text-ink-soft"> (you)</span> : null}
                   </p>
+                  {member.nickname ? <p className="text-xs text-ink-soft">Shown as {member.nickname}</p> : null}
                   <p className="truncate text-xs text-ink-soft">{member.email}</p>
                   <p className="mt-1 text-sm text-ink-soft">
                     {ROLE_LABEL[member.role]}
@@ -185,6 +192,7 @@ export function TeamBoard({
                             {member.name}
                             {member.isYou ? <span className="font-normal text-ink-soft"> (you)</span> : null}
                           </span>
+                          {member.nickname ? <span className="block text-xs text-ink-soft">Shown as {member.nickname}</span> : null}
                           <span className="block truncate text-xs text-ink-soft">{member.email}</span>
                         </span>
                       </div>
@@ -232,6 +240,10 @@ export function TeamBoard({
               onReset={(member) => {
                 setMenu(null);
                 setResetting(member);
+              }}
+              onNickname={(member) => {
+                setMenu(null);
+                setNaming(member);
               }}
               onDeactivate={(member) => {
                 setMenu(null);
@@ -367,13 +379,36 @@ export function TeamBoard({
         </Dialog>
       ) : null}
 
+      {naming ? (
+        <Dialog title="Nickname" onClose={() => setNaming(null)}>
+          <form action={updateTeamNickname} className="grid gap-3">
+            <input type="hidden" name="returnTo" value="/team" />
+            <input type="hidden" name="userId" value={naming.id} />
+            <p className="text-sm text-ink-soft">
+              This name is used on the day page and beside the car. Leave it blank to use the first word of {naming.name}&apos;s name.
+            </p>
+            <Field label="Nickname">
+              <input name="nickname" defaultValue={naming.nickname} maxLength={24} autoFocus placeholder="How the crew should see them" className={inputClass} />
+            </Field>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setNaming(null)} className="rounded-md border border-line bg-card px-3 py-2 text-sm">
+                Cancel
+              </button>
+              <SubmitButton>Save nickname</SubmitButton>
+            </div>
+          </form>
+        </Dialog>
+      ) : null}
+
       {resetting ? (
-        <Dialog title="Reset password" onClose={() => setResetting(null)}>
+        <Dialog title={resetting.isYou ? "Change password" : "Reset password"} onClose={() => setResetting(null)}>
           <form action={resetTeamPassword} className="grid gap-3">
             <input type="hidden" name="returnTo" value="/team" />
             <input type="hidden" name="userId" value={resetting.id} />
             <p className="text-sm text-ink-soft">
-              Set a new password for {resetting.name} and give it to them.
+              {resetting.isYou
+                ? "Set a new password for your account."
+                : `Set a new password for ${resetting.name} and give it to them.`}
             </p>
             <Field label="New password">
               <input name="password" type="password" required minLength={8} autoFocus className={inputClass} />
@@ -451,6 +486,7 @@ function MemberMenu({
   onEdit,
   onAssign,
   onReset,
+  onNickname,
   onDeactivate,
   onDelete,
 }: {
@@ -461,6 +497,7 @@ function MemberMenu({
   onEdit: (member: TeamMemberRow) => void;
   onAssign: (member: TeamMemberRow) => void;
   onReset: (member: TeamMemberRow) => void;
+  onNickname: (member: TeamMemberRow) => void;
   onDeactivate: (member: TeamMemberRow) => void;
   onDelete: (member: TeamMemberRow) => void;
 }) {
@@ -473,11 +510,15 @@ function MemberMenu({
         style={{ top, right }}
       >
         {member.isYou ? (
-          <p className="px-3 py-2 text-sm text-ink-soft">This is your account.</p>
+          <>
+            <MenuButton onClick={() => onNickname(member)}>Nickname...</MenuButton>
+            <MenuButton onClick={() => onReset(member)}>Change password</MenuButton>
+          </>
         ) : (
           <>
             <MenuButton onClick={() => onEdit(member)}>Edit role...</MenuButton>
             {member.role === "TECHNICIAN" ? <MenuButton onClick={() => onAssign(member)}>Assign vehicle...</MenuButton> : null}
+            <MenuButton onClick={() => onNickname(member)}>Nickname...</MenuButton>
             <MenuButton onClick={() => onReset(member)}>Reset password</MenuButton>
             <MenuButton danger={!member.deactivated} onClick={() => onDeactivate(member)}>
               {member.deactivated ? "Activate..." : "Deactivate..."}

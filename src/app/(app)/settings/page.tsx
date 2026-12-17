@@ -16,7 +16,7 @@ export default async function SettingsPage({
   const params = await searchParams;
   if (user.role === "SYSTEM") redirect("/system");
   const showLists = user.role === "ADMIN";
-  const canPassword = user.role === "TECHNICIAN" || user.role === "NOC";
+  const canPassword = user.role === "ADMIN" || user.role === "TECHNICIAN" || user.role === "NOC";
   const options = showLists
     ? await prisma.settingOption.findMany({
         where: { organizationId: user.organizationId },
@@ -30,7 +30,7 @@ export default async function SettingsPage({
         title="Settings"
         description={
           showLists
-            ? "Set the name the crew sees, and the lists the rest of the company uses."
+            ? "Change your password, set the name the crew sees, and manage the lists the rest of the company uses."
             : canPassword
               ? "Set the name the crew sees, and change the password you use to sign in."
               : "Set the name the crew sees on the day page and beside the car."

@@ -39,6 +39,7 @@ export default async function TeamPage({
       {
         id: member.id,
         name: member.name,
+        nickname: member.nickname,
         email: member.email,
         role: member.role,
         vehicleId: member.activeVehicle?.id ?? null,

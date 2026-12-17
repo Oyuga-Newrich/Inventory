@@ -272,6 +272,21 @@ export async function assignTeamVehicle(formData: FormData) {
   });
 }
 
+export async function updateTeamNickname(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    const userId = idFrom(formData, "userId", "Teammate");
+    const nickname = optionalText(formData, "nickname", 24);
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member || member.role === "SYSTEM") throw new AppError("That person is not in your company");
+    await prisma.user.update({ where: { id: member.id }, data: { nickname } });
+    return nickname ? `${member.name} is shown as ${nickname}` : `Nickname cleared for ${member.name}`;
+  });
+}
+
 export async function resetTeamPassword(formData: FormData) {
   const actor = await requireRole(["ADMIN"]);
   const returnTo = returnPath(formData, "/team");
@@ -375,7 +390,7 @@ export async function updateNickname(formData: FormData) {
 }
 
 export async function changePassword(formData: FormData) {
-  const user = await requireRole(["TECHNICIAN", "NOC"]);
+  const user = await requireRole(["ADMIN", "TECHNICIAN", "NOC"]);
   const returnTo = returnPath(formData, "/settings");
   await runAction(returnTo, async () => {
     const current = String(formData.get("currentPassword") ?? "");
