@@ -4,13 +4,14 @@ import { useState } from "react";
 import { startDay } from "@/actions/catalog";
 import { SubmitButton } from "@/components/submit-button";
 import { CREW_LIMIT } from "@/lib/crew-size";
+import { displayNickname } from "@/lib/names";
 
 type Car = {
   id: string;
   name: string;
   plate: string;
   aboard: string;
-  crew: { id: string; name: string }[];
+  crew: { id: string; name: string; nickname?: string | null }[];
 };
 
 type Person = {
@@ -67,7 +68,7 @@ export function TechnicianStart({
                         <span className="mt-1 block text-sm text-ink-soft">
                           {item.crew.length === 0
                             ? "Nobody in it yet"
-                            : item.crew.map((person) => person.name.split(" ")[0]).join(", ")}
+                            : item.crew.map((person) => displayNickname(person)).join(", ")}
                           {" · "}
                           {item.aboard}
                         </span>

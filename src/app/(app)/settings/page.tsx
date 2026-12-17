@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import { changePassword } from "@/actions/auth";
+import { changePassword, updateNickname } from "@/actions/auth";
 import { addSettingOption, removeSettingOption } from "@/actions/settings";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/ui";
@@ -14,25 +14,32 @@ export default async function SettingsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  if (user.role === "TECHNICIAN" || user.role === "NOC") {
-    return <TechnicianSettings error={params.error} ok={params.ok} email={user.email} />;
-  }
-  if (user.role !== "ADMIN") {
-    redirect("/dashboard?error=You+do+not+have+access+to+that+page.");
-  }
-  const options = await prisma.settingOption.findMany({
-    where: { organizationId: user.organizationId },
-    orderBy: { value: "asc" },
-  });
+  if (user.role === "SYSTEM") redirect("/system");
+  const showLists = user.role === "ADMIN";
+  const canPassword = user.role === "TECHNICIAN" || user.role === "NOC";
+  const options = showLists
+    ? await prisma.settingOption.findMany({
+        where: { organizationId: user.organizationId },
+        orderBy: { value: "asc" },
+      })
+    : [];
 
   return (
     <div className="grid gap-6">
       <PageHeader
         title="Settings"
-        description="Lists you add here become the dropdowns the rest of the company uses."
+        description={
+          showLists
+            ? "Set the name the crew sees, and the lists the rest of the company uses."
+            : canPassword
+              ? "Set the name the crew sees, and change the password you use to sign in."
+              : "Set the name the crew sees on the day page and beside the car."
+        }
       />
       <Flash error={params.error} ok={params.ok} />
-      {SETTING_LISTS.map((list) => {
+      <NicknameCard nickname={user.nickname} />
+      {canPassword ? <PasswordCard email={user.email} /> : null}
+      {showLists ? SETTING_LISTS.map((list) => {
         const values = options.filter((option) => option.kind === list.kind);
         return (
           <Card key={list.kind} title={list.title}>
@@ -69,34 +76,49 @@ export default async function SettingsPage({
             )}
           </Card>
         );
-      })}
+      }) : null}
     </div>
   );
 }
 
-function TechnicianSettings({ error, ok, email }: { error?: string; ok?: string; email: string }) {
+function NicknameCard({ nickname }: { nickname: string }) {
   return (
-    <div className="grid gap-6">
-      <PageHeader title="Settings" description="Change the password you use to sign in." />
-      <Flash error={error} ok={ok} />
-      <Card title="Password">
-        <p className="mb-4 text-sm text-ink-soft">{email}</p>
-        <form action={changePassword} className="grid max-w-md gap-3">
-          <input type="hidden" name="returnTo" value="/settings" />
-          <Field label="Current password">
-            <input name="currentPassword" type="password" required autoComplete="current-password" className={inputClass} />
-          </Field>
-          <Field label="New password">
-            <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-          </Field>
-          <Field label="Confirm new password">
-            <input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
-          </Field>
-          <div>
-            <SubmitButton>Change password</SubmitButton>
-          </div>
-        </form>
-      </Card>
-    </div>
+    <Card title="Nickname">
+      <p className="mb-4 text-sm text-ink-soft">
+        This name is used on your day page and beside the car. Leave it blank to use the first word of your full name.
+      </p>
+      <form action={updateNickname} className="grid max-w-md gap-3">
+        <input type="hidden" name="returnTo" value="/settings" />
+        <Field label="Nickname">
+          <input name="nickname" defaultValue={nickname} maxLength={24} placeholder="How the crew should see you" className={inputClass} />
+        </Field>
+        <div>
+          <SubmitButton>Save nickname</SubmitButton>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+function PasswordCard({ email }: { email: string }) {
+  return (
+    <Card title="Password">
+      <p className="mb-4 text-sm text-ink-soft">{email}</p>
+      <form action={changePassword} className="grid max-w-md gap-3">
+        <input type="hidden" name="returnTo" value="/settings" />
+        <Field label="Current password">
+          <input name="currentPassword" type="password" required autoComplete="current-password" className={inputClass} />
+        </Field>
+        <Field label="New password">
+          <input name="password" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+        </Field>
+        <Field label="Confirm new password">
+          <input name="confirmPassword" type="password" required minLength={8} autoComplete="new-password" className={inputClass} />
+        </Field>
+        <div>
+          <SubmitButton>Change password</SubmitButton>
+        </div>
+      </form>
+    </Card>
   );
 }

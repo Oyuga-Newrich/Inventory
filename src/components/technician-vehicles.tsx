@@ -28,7 +28,7 @@ export async function TechnicianVehicles({
         where: { organizationId },
         orderBy: { name: "asc" },
         include: {
-          users: { where: { deactivated: false, role: "TECHNICIAN" }, select: { id: true, name: true }, orderBy: { name: "asc" } },
+          users: { where: { deactivated: false, role: "TECHNICIAN" }, select: { id: true, name: true, nickname: true }, orderBy: { name: "asc" } },
         },
       }),
       prisma.user.findMany({

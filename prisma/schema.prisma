@@ -35,6 +35,7 @@ model User {
   organizationId String
   organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
   name           String
+  nickname       String       @default("")
   email          String       @unique
   passwordHash   String
   role            Role

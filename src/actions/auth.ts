@@ -5,10 +5,10 @@ import { Prisma } from "@prisma/client";
 import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
-import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
+import { emailFrom, idFrom, optionalText, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
 import { openVehicleJob } from "@/lib/crew";
 import { recordVehicleStay, releaseVehiclesAtMidnight } from "@/lib/vehicle-log";
-import { clearSession, requireRole, setSession } from "@/lib/session";
+import { clearSession, requireRole, requireUser, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
 export async function signup(formData: FormData) {
@@ -358,6 +358,19 @@ export async function deleteTeamMember(formData: FormData) {
       await tx.user.delete({ where: { id: member.id } });
     });
     return `${member.name} deleted. Their past movements stay in history.`;
+  });
+}
+
+export async function updateNickname(formData: FormData) {
+  const user = await requireUser();
+  const returnTo = returnPath(formData, "/settings");
+  await runAction(returnTo, async () => {
+    const nickname = optionalText(formData, "nickname", 24);
+    await prisma.user.update({
+      where: { id: user.userId },
+      data: { nickname },
+    });
+    return nickname ? "Nickname saved" : "Nickname cleared";
   });
 }
 

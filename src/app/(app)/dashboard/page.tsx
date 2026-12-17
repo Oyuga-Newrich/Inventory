@@ -8,6 +8,7 @@ import { prisma } from "@/lib/db";
 import { TechnicianDay, type DayTask } from "@/components/technician-day";
 import { dayFromKey, dayKeyFromDate, formatMinute, shiftDayKey, todayKey, weekStartKey } from "@/lib/jobs";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
+import { displayNickname } from "@/lib/names";
 import { JOB_KIND_LABEL, JOB_PRIORITY_RANK, MOVEMENT_LABEL, actorLabel, formatWhen } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 import { requireUser } from "@/lib/session";
@@ -218,7 +219,7 @@ async function TechnicianDashboard({
     vehicleId
       ? prisma.user.findMany({
           where: { organizationId, activeVehicleId: vehicleId, role: "TECHNICIAN", deactivated: false },
-          select: { id: true, name: true },
+          select: { id: true, name: true, nickname: true },
           orderBy: { name: "asc" },
         })
       : Promise.resolve([]),
@@ -235,7 +236,7 @@ async function TechnicianDashboard({
         scheduledOn: { lte: dayFromKey(today) },
       },
       include: {
-        assignee: { select: { name: true } },
+        assignee: { select: { name: true, nickname: true } },
         customer: { select: { accountNumber: true, pin: true } },
         site: { select: { name: true, address: true, customer: { select: { accountNumber: true, pin: true } } } },
         hotspot: { select: { name: true, address: true } },
@@ -295,7 +296,7 @@ async function TechnicianDashboard({
       : serials.length + balances.length === 1 && balances.length === 1
         ? `${balances[0].quantity} ${balances[0].product.unit} on board`
         : `${serials.length + balances.length} products on board`;
-  const first = user.name.split(" ")[0];
+  const first = displayNickname(user);
   const dateLabel = new Date(`${today}T12:00:00+03:00`).toLocaleDateString("en-GB", {
     weekday: "short",
     day: "numeric",
@@ -336,13 +337,16 @@ async function TechnicianDashboard({
           dateLabel={dateLabel}
           tasksLeft={mine.length}
           plate={vehicle?.plate ?? ""}
-          crew={crew.map((person) => person.name.split(" ")[0]).join(", ")}
+          crew={crew.map((person) => displayNickname(person)).join(", ")}
           others={jobs
             .filter((job) => job.status === "ON_SITE" && job.vehicleId && job.vehicleId !== vehicleId)
             .map((job) => ({
               id: job.id,
               title: job.title || JOB_KIND_LABEL[job.kind],
-              who: (job.assignee?.name || job.assigneeName || "Another crew").split(" ")[0],
+              who: displayNickname({
+                name: job.assignee?.name || job.assigneeName || "Another crew",
+                nickname: job.assignee?.nickname,
+              }),
             }))}
           focus={focusSource ? toDayTask(focusSource, today, onHand) : null}
           takeLines={takeLines}
@@ -358,7 +362,7 @@ async function TechnicianDashboard({
           n={1}
           title="Car and crew"
           href="/vehicles"
-          text={vehicle ? `${vehicle.plate} · crew ${crew.map((person) => person.name.split(" ")[0]).join(", ")}` : "Choose a car"}
+          text={vehicle ? `${vehicle.plate} · crew ${crew.map((person) => displayNickname(person)).join(", ")}` : "Choose a car"}
         />
         <DayCard
           n={2}

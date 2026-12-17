@@ -13,6 +13,7 @@ import { endOfWorkDay } from "@/lib/workday";
 
 export type CurrentUser = SessionPayload & {
   organizationName: string;
+  nickname: string;
   activeVehicleId: string | null;
   activeVehicleLabel: string | null;
 };
@@ -76,6 +77,7 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     role: user.role,
     name: user.name,
     email: user.email,
+    nickname: user.nickname,
     organizationName: user.organization.name,
     activeVehicleId: vehicle?.id ?? null,
     activeVehicleLabel: vehicle ? `${vehicle.name} · ${vehicle.plate}` : null,
