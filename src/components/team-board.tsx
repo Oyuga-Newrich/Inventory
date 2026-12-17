@@ -528,6 +528,7 @@ const PERMISSIONS: { label: string; allow: readonly TeamRole[] }[] = [
   { label: "Record installs on a car", allow: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { label: "Use equipment from the car and note where", allow: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { label: "Record use from a warehouse", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
+  { label: "Add a hotspot", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Install at a hotspot from a warehouse", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Retire serial units", allow: ["ADMIN", "STOREKEEPER"] },
   { label: "Delete warehouses", allow: ["ADMIN"] },

@@ -98,7 +98,7 @@ export function WarehouseHotspotForm({
   }
 
   if (hotspots.length === 0) {
-    return <p className="text-sm text-ink-soft">Ask an admin to add the hotspot on the Hotspots page.</p>;
+    return <p className="text-sm text-ink-soft">Add the hotspot on the Hotspots page.</p>;
   }
 
   if (!warehouse) {

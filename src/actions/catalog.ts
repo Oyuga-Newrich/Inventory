@@ -250,7 +250,7 @@ export async function deleteVehicle(formData: FormData) {
 }
 
 export async function createHotspot(formData: FormData) {
-  const user = await requireRole(["ADMIN"]);
+  const user = await requireRole(["ADMIN", "NOC", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/settings");
   const query = returnTo === "/hotspots" ? hotspotListQuery(formData) : undefined;
   await runAction(returnTo, async () => {

@@ -110,7 +110,7 @@ export function JobForm({
       ) : null}
       {job === "hotspot" ? (
         hotspots.length === 0 ? (
-          <p className="text-sm text-ink-soft">Ask an admin to add the hotspot on the Hotspots page.</p>
+          <p className="text-sm text-ink-soft">Add the hotspot on the Hotspots page.</p>
         ) : (
           <Field label="Hotspot">
             <ChoiceField

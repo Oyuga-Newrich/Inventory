@@ -31,8 +31,9 @@ export default async function HotspotsPage({
   const filters = readFilters(params);
   const isAdmin = user.role === "ADMIN";
   const canPlan = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER";
+  const canAdd = canPlan;
   const canRetrieve = user.role !== "NOC";
-  const viewFlags: HotspotFilters = { ...filters, add: filters.add && isAdmin };
+  const viewFlags: HotspotFilters = { ...filters, add: filters.add && canAdd };
   const where = hotspotWhere(organizationId, viewFlags);
 
   const [total, selected, vehicles, people] = await Promise.all([
@@ -80,7 +81,7 @@ export default async function HotspotsPage({
           <h1 className="text-2xl font-semibold tracking-tight">Hotspots</h1>
           <p className="mt-1 text-sm text-ink-soft">Places with equipment and no customer account.</p>
         </div>
-        {isAdmin ? (
+        {canAdd ? (
           <Link href={hotspotHref({ ...view, add: true, edit: false })} className="shrink-0 rounded-lg bg-pine px-4 py-2 text-sm font-medium text-white">
             + Add hotspot
           </Link>
