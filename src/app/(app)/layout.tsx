@@ -11,7 +11,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (user.role === "SYSTEM" && !pathname.startsWith("/system")) {
     redirect("/system");
   }
-  const choosingCar = pathname === "/vehicles" || pathname === "/settings";
+  const choosingCar = pathname === "/vehicles";
   if (user.role === "TECHNICIAN" && !user.activeVehicleId && !choosingCar) {
     redirect("/vehicles");
   }

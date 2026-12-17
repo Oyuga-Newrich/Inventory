@@ -20,7 +20,7 @@ const NAV: { href: string; label: string; group: string; roles: Role[] }[] = [
   { href: "/installed", label: "Used", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/history", label: "History", group: "Admin", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/team", label: "Team", group: "Admin", roles: ["ADMIN"] },
-  { href: "/settings", label: "Settings", group: "Admin", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/settings", label: "Settings", group: "Admin", roles: ["ADMIN"] },
   { href: "/company", label: "Company", group: "Admin", roles: ["ADMIN"] },
 ];
 
@@ -29,7 +29,6 @@ const TECH_NAV = [
   { href: "/schedule", label: "Jobs" },
   { href: "/vehicles", label: "Equipment" },
   { href: "/installed", label: "History" },
-  { href: "/settings", label: "Settings" },
 ];
 
 export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
@@ -38,7 +37,7 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
   const items = user.role === "SYSTEM"
     ? [{ href: "/system", label: "Companies" }]
     : mustChooseCar
-    ? [{ href: "/settings", label: "Settings" }]
+    ? []
     : technicianDay
     ? TECH_NAV
     : NAV.filter((item) => item.roles.includes(user.role)).map(({ href, label, group }) => ({ href, label, group }));

@@ -8,7 +8,7 @@ import { AppError } from "@/lib/errors";
 import { emailFrom, idFrom, optionalText, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
 import { openVehicleJob } from "@/lib/crew";
 import { recordVehicleStay, releaseVehiclesAtMidnight } from "@/lib/vehicle-log";
-import { clearSession, requireRole, requireUser, setSession } from "@/lib/session";
+import { clearSession, requireRole, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
 export async function signup(formData: FormData) {
@@ -376,38 +376,3 @@ export async function deleteTeamMember(formData: FormData) {
   });
 }
 
-export async function updateNickname(formData: FormData) {
-  const user = await requireUser();
-  const returnTo = returnPath(formData, "/settings");
-  await runAction(returnTo, async () => {
-    const nickname = optionalText(formData, "nickname", 24);
-    await prisma.user.update({
-      where: { id: user.userId },
-      data: { nickname },
-    });
-    return nickname ? "Nickname saved" : "Nickname cleared";
-  });
-}
-
-export async function changePassword(formData: FormData) {
-  const user = await requireRole(["ADMIN", "TECHNICIAN", "NOC"]);
-  const returnTo = returnPath(formData, "/settings");
-  await runAction(returnTo, async () => {
-    const current = String(formData.get("currentPassword") ?? "");
-    const next = passwordFrom(formData);
-    const confirm = String(formData.get("confirmPassword") ?? "");
-    if (next !== confirm) throw new AppError("New password does not match");
-    if (current === next) throw new AppError("Choose a different password");
-    const record = await prisma.user.findFirst({
-      where: { id: user.userId, organizationId: user.organizationId },
-    });
-    if (!record) throw new AppError("Account not found");
-    const matches = await bcrypt.compare(current, record.passwordHash);
-    if (!matches) throw new AppError("Current password is incorrect");
-    await prisma.user.update({
-      where: { id: record.id },
-      data: { passwordHash: await bcrypt.hash(next, 10) },
-    });
-    return "Password changed";
-  });
-}
