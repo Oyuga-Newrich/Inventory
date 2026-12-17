@@ -3,6 +3,8 @@ import { redirect } from "next/navigation";
 import { Shell } from "@/components/shell";
 import { requireUser } from "@/lib/session";
 
+export const dynamic = "force-dynamic";
+
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const user = await requireUser();
   const pathname = (await headers()).get("x-pathname") ?? "";

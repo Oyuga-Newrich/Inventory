@@ -40,8 +40,10 @@ export async function clearSession() {
 }
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
-  await releaseVehiclesAtMidnight();
+  // The session cookie opts the page out of static prerendering. The database
+  // query has to come after it, because the runtime file does not exist during `next build`.
   const jar = await cookies();
+  await releaseVehiclesAtMidnight();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
 

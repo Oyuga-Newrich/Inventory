@@ -11,9 +11,10 @@ COPY prisma ./prisma
 RUN npm ci
 
 COPY . .
-ENV DATABASE_URL=file:/data/app.db
 RUN npx prisma generate && npm run build
 
+# The database file is created on the mounted volume when the container starts.
+ENV DATABASE_URL=file:/data/app.db
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
 EXPOSE 3000
