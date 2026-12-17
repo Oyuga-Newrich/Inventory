@@ -58,7 +58,7 @@ export default async function DashboardPage({
     }),
   ]);
 
-  const countStatus = (status: "IN_STOCK" | "ON_VEHICLE" | "TESTING" | "INSTALLED" | "HOTSPOT") =>
+  const countStatus = (status: "IN_STOCK" | "ON_VEHICLE" | "TESTING" | "INSTALLED" | "HOTSPOT" | "RETIRED") =>
     serialGroups.filter((row) => row.status === status).reduce((sum, row) => sum + row._count, 0);
 
   const low = products.flatMap((product) => {
@@ -122,7 +122,7 @@ export default async function DashboardPage({
           <Stat label="In warehouse" value={countStatus("IN_STOCK")} />
           <Stat label="On vehicles" value={countStatus("ON_VEHICLE")} />
           <Stat label="Out for testing" value={countStatus("TESTING")} />
-          <Stat label="Used" value={countStatus("INSTALLED")} />
+          <Stat label="Used" value={countStatus("INSTALLED") + countStatus("RETIRED")} />
           <Stat label="At hotspots" value={countStatus("HOTSPOT")} />
           <Stat label="Low stock" value={low.length} />
         </div>
