@@ -6,7 +6,7 @@ import { WarehouseUseForm } from "@/components/warehouse-use-form";
 import { ChoiceField } from "@/components/choice-field";
 import { SelectPage } from "@/components/select-page";
 import { SubmitButton } from "@/components/submit-button";
-import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/ui";
+import { Card, Empty, Field, Flash, PageHeader, StatusBadge, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { actorLabel, formatWhen, productLabel } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
@@ -40,7 +40,7 @@ export default async function InstalledPage({
   const isTechnician = user.role === "TECHNICIAN";
   const viewOnly = user.role === "NOC";
 
-  const [products, sites, warehouses, vehicles, replacements, total, selected, usedQuantity, catalog, stockSerials, stockBalances] = await Promise.all([
+  const [products, sites, warehouses, vehicles, replacements, total, retiredCount, selected, usedQuantity, catalog, stockSerials, stockBalances] = await Promise.all([
     prisma.product.findMany({
       where: { organizationId, tracking: "SERIAL" },
       orderBy: { name: "asc" },
@@ -64,9 +64,10 @@ export default async function InstalledPage({
       orderBy: { serialNumber: "asc" },
     }),
     prisma.serialUnit.count({ where }),
+    prisma.serialUnit.count({ where: { ...where, status: "RETIRED" } }),
     filters.id
       ? prisma.serialUnit.findFirst({
-          where: { id: filters.id, organizationId, status: "INSTALLED" },
+          where: { id: filters.id, organizationId, status: { in: ["INSTALLED", "RETIRED"] } },
           include: {
             product: true,
             site: { include: { customer: true } },
@@ -119,7 +120,7 @@ export default async function InstalledPage({
     <div>
       <PageHeader
         title="Used units"
-        description="Units at a customer, and units used with a reason or a place and no customer. Admins, NOC, and storekeepers can record use straight from a warehouse."
+        description="Units at a customer, units used with a reason or a place and no customer, and retired units. Retired units stay here so they can be counted with what was used."
       />
       <Flash error={params.error} ok={params.ok} />
       {canRecordDirect ? (
@@ -197,12 +198,21 @@ export default async function InstalledPage({
                 }
               >
                 <p className="text-sm">{selected.product.name}</p>
+                {selected.status === "RETIRED" ? (
+                  <p className="mt-2">
+                    <StatusBadge status="RETIRED" label="Retired" />
+                  </p>
+                ) : null}
                 <p className="mt-1 text-sm text-ink-soft">
-                  {selected.site
-                    ? `${selected.site.customer.name} — ${selected.site.name}`
-                    : `No customer. ${selected.movements[0]?.note || "No reason recorded"}`}
+                  {selected.status === "RETIRED"
+                    ? `Retired. ${selected.movements[0]?.note || "No reason recorded"}`
+                    : selected.site
+                      ? `${selected.site.customer.name} — ${selected.site.name}`
+                      : `No customer. ${selected.movements[0]?.note || "No reason recorded"}`}
                 </p>
-                {viewOnly ? null : (
+                {selected.status === "RETIRED" ? (
+                  <p className="mt-4 text-sm text-ink-soft">Retired units stay on this list so they can be counted with used equipment.</p>
+                ) : viewOnly ? null : (
                   <>
                     {selected.site ? (
                     <form action={upgradeAction} className="mt-4 grid gap-3 border-t border-line pt-4">
@@ -260,6 +270,11 @@ export default async function InstalledPage({
 
           <div className="min-w-0">
           <Card title={total === 1 ? "1 used unit" : `${total} used units`}>
+            {retiredCount > 0 ? (
+              <p className="mb-3 text-sm text-ink-soft">
+                {total - retiredCount} used · {retiredCount} retired
+              </p>
+            ) : null}
             {units.length === 0 ? (
               <Empty>
                 {filtering ? "No used units match these filters." : "No serial equipment has been used yet."}
@@ -267,7 +282,7 @@ export default async function InstalledPage({
             ) : (
               <form action={viewOnly ? undefined : isTechnician ? retrieveAction : returnInstalledAction} className="grid gap-4">
                 <KeepFilters filters={{ ...view, id: "" }} />
-                {viewOnly ? null : isTechnician ? (
+                {viewOnly || units.every((unit) => unit.status === "RETIRED") ? null : isTechnician ? (
                   <div className="grid gap-3 border-b border-line pb-4 md:grid-cols-[1fr_auto] md:items-end">
                     <Field label="Note">
                       <input name="note" className={inputClass} placeholder="Retrieved from the site" />
@@ -311,7 +326,7 @@ export default async function InstalledPage({
                     </div>
                   </div>
                 )}
-                <SelectPage />
+                {units.some((unit) => unit.status === "INSTALLED") ? <SelectPage /> : null}
                 <div className={`hidden px-3 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid ${unitColumns}`}>
                   <span />
                   <span>Serial</span>
@@ -331,25 +346,32 @@ export default async function InstalledPage({
                         }`}
                       >
                         <div className="flex items-start gap-3 md:contents">
-                          {viewOnly ? (
+                          {viewOnly || unit.status === "RETIRED" ? (
                             <span className="hidden md:block" />
                           ) : (
                             <input type="checkbox" name="serialId" value={unit.id} aria-label={unit.serialNumber} className="mt-0.5 size-4 shrink-0 md:mt-0" />
                           )}
                           <div className="min-w-0 md:contents">
-                            <p className="min-w-0 truncate font-mono text-xs md:text-sm">{unit.serialNumber}</p>
+                            <p className="flex min-w-0 items-center gap-2">
+                              <span className="truncate font-mono text-xs md:text-sm">{unit.serialNumber}</span>
+                              {unit.status === "RETIRED" ? <StatusBadge status="RETIRED" label="Retired" /> : null}
+                            </p>
                             <p className="mt-1 min-w-0 truncate md:mt-0">{unit.product.name}</p>
                             <p className="mt-1 text-ink-soft md:hidden">
-                              {unit.site
-                                ? `${unit.site.customer.name} — ${unit.site.name}`
-                                : `No customer. ${unit.movements[0]?.note || "No reason recorded"}`}
+                              {unit.status === "RETIRED"
+                                ? `Retired. ${unit.movements[0]?.note || "No reason recorded"}`
+                                : unit.site
+                                  ? `${unit.site.customer.name} — ${unit.site.name}`
+                                  : `No customer. ${unit.movements[0]?.note || "No reason recorded"}`}
                             </p>
                             <p className="hidden min-w-0 truncate text-ink-soft md:block">{unit.site?.customer.name ?? "—"}</p>
-                            <p className="hidden min-w-0 truncate text-ink-soft md:block">{unit.site?.name || unit.movements[0]?.note || "—"}</p>
+                            <p className="hidden min-w-0 truncate text-ink-soft md:block">
+                              {unit.status === "RETIRED" ? unit.movements[0]?.note || "Retired" : unit.site?.name || unit.movements[0]?.note || "—"}
+                            </p>
                           </div>
                         </div>
                         <Link href={installedHref({ ...view, id: unit.id })} className="mt-2 inline-block shrink-0 font-medium text-pine md:mt-0 md:text-right">
-                          {viewOnly ? "Open" : "Upgrade"}
+                          {viewOnly || unit.status === "RETIRED" ? "Open" : "Upgrade"}
                         </Link>
                       </li>
                     );
@@ -442,7 +464,7 @@ function readFilters(params: { q?: string; product?: string; site?: string; page
 }
 
 function installedWhere(organizationId: string, filters: InstalledFilters): Prisma.SerialUnitWhereInput {
-  const where: Prisma.SerialUnitWhereInput = { organizationId, status: "INSTALLED" };
+  const where: Prisma.SerialUnitWhereInput = { organizationId, status: { in: ["INSTALLED", "RETIRED"] } };
   if (filters.product) where.productId = filters.product;
   if (filters.site) where.site = { name: filters.site };
   if (filters.q) {
