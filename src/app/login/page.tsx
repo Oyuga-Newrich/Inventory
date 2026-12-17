@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { login } from "@/actions/auth";
 import { SystemSetup } from "@/components/system-setup";
 import { SubmitButton } from "@/components/submit-button";
@@ -54,12 +53,6 @@ export default async function LoginPage({
             <p className="mt-2 font-mono text-xs">admin@demo.local</p>
             <p className="font-mono text-xs">DemoAdmin123!</p>
           </div>
-          <p className="mt-6 text-sm text-ink-soft">
-            New company?{" "}
-            <Link href="/signup" className="font-medium text-pine">
-              Create a workspace
-            </Link>
-          </p>
         </div>
       </section>
     </div>

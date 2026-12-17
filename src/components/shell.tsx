@@ -6,36 +6,42 @@ import type { Role } from "@/lib/auth-token";
 import { ROLE_LABEL } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 
-const NAV: { href: string; label: string; roles: Role[] }[] = [
-  { href: "/dashboard", label: "Dashboard", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/vehicles", label: "Vehicles", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/products", label: "Products", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/warehouses", label: "Warehouses", roles: ["ADMIN", "STOREKEEPER"] },
-  { href: "/receive", label: "Receive", roles: ["ADMIN", "STOREKEEPER"] },
-  { href: "/issue", label: "Issue", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/customers", label: "Customers", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/schedule", label: "Jobs", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/installed", label: "Installed", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/hotspots", label: "Hotspots", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/returns", label: "Returns", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/history", label: "History", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
-  { href: "/team", label: "Team", roles: ["ADMIN"] },
-  { href: "/settings", label: "Settings", roles: ["ADMIN", "TECHNICIAN"] },
-  { href: "/company", label: "Company", roles: ["ADMIN"] },
+const NAV: { href: string; label: string; group: string; roles: Role[] }[] = [
+  { href: "/dashboard", label: "Dashboard", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/schedule", label: "Jobs", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/customers", label: "Customers", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/hotspots", label: "Hotspots", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/products", label: "Products", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/warehouses", label: "Warehouses", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER"] },
+  { href: "/vehicles", label: "Vehicles", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/receive", label: "Receive", group: "Stock", roles: ["ADMIN", "STOREKEEPER"] },
+  { href: "/issue", label: "Dispatch", group: "Stock", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/returns", label: "Returns", group: "Stock", roles: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/installed", label: "Used", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/history", label: "History", group: "Admin", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/team", label: "Team", group: "Admin", roles: ["ADMIN"] },
+  { href: "/settings", label: "Settings", group: "Admin", roles: ["ADMIN", "NOC", "TECHNICIAN"] },
+  { href: "/company", label: "Company", group: "Admin", roles: ["ADMIN"] },
 ];
 
-export function Shell({ user, lockToJob = false, children }: { user: CurrentUser; lockToJob?: boolean; children: React.ReactNode }) {
+const TECH_NAV = [
+  { href: "/dashboard", label: "My day" },
+  { href: "/schedule", label: "Jobs" },
+  { href: "/vehicles", label: "Equipment" },
+  { href: "/installed", label: "History" },
+  { href: "/settings", label: "Settings" },
+];
+
+export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
   const mustChooseCar = user.role === "TECHNICIAN" && !user.activeVehicleId;
-  const items = lockToJob
-    ? [{ href: "/schedule", label: "Jobs" }]
-    : user.role === "SYSTEM"
+  const technicianDay = user.role === "TECHNICIAN" && Boolean(user.activeVehicleId);
+  const items = user.role === "SYSTEM"
     ? [{ href: "/system", label: "Companies" }]
     : mustChooseCar
     ? [{ href: "/settings", label: "Settings" }]
-    : NAV.filter((item) => item.roles.includes(user.role)).map(({ href, label }) => ({
-        href,
-        label: user.role === "TECHNICIAN" && href === "/vehicles" ? "My car" : label,
-      }));
+    : technicianDay
+    ? TECH_NAV
+    : NAV.filter((item) => item.roles.includes(user.role)).map(({ href, label, group }) => ({ href, label, group }));
 
   return (
     <div className="min-h-screen md:grid md:grid-cols-[240px_1fr]">
@@ -57,10 +63,11 @@ export function Shell({ user, lockToJob = false, children }: { user: CurrentUser
             </div>
           }
           trailing={
-            <div className="grid gap-2 px-1 py-2">
+            <div>
               <ThemeSwitch />
               <form action={logout}>
-                <button type="submit" className="w-full rounded-md px-2 py-2 text-left text-sm text-white/80">
+                <button type="submit" className="flex w-full touch-manipulation items-center gap-3 rounded-md px-3 py-3 text-left text-sm text-white/75 hover:bg-white/5 hover:text-white">
+                  <SignOutIcon />
                   Sign out
                 </button>
               </form>
@@ -72,7 +79,8 @@ export function Shell({ user, lockToJob = false, children }: { user: CurrentUser
           <p className="mt-3 px-1 text-sm font-medium">{user.name}</p>
           <p className="px-1 text-xs text-white/60">{ROLE_LABEL[user.role]}</p>
           <form action={logout} className="mt-2">
-            <button type="submit" className="rounded-md px-1 text-sm text-white/80 hover:text-white">
+            <button type="submit" className="flex items-center gap-2 rounded-md px-1 text-sm text-white/80 hover:text-white">
+              <SignOutIcon />
               Sign out
             </button>
           </form>
@@ -84,5 +92,14 @@ export function Shell({ user, lockToJob = false, children }: { user: CurrentUser
         </main>
       </div>
     </div>
+  );
+}
+
+function SignOutIcon() {
+  return (
+    <svg viewBox="0 0 18 18" className="size-4 shrink-0" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+      <path d="M7 4.5H4.5v9H7" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M8 9h6M12 6.5 14.5 9 12 11.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }

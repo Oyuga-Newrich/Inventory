@@ -14,7 +14,7 @@ export default async function SettingsPage({
 }) {
   const user = await requireUser();
   const params = await searchParams;
-  if (user.role === "TECHNICIAN") {
+  if (user.role === "TECHNICIAN" || user.role === "NOC") {
     return <TechnicianSettings error={params.error} ok={params.ok} email={user.email} />;
   }
   if (user.role !== "ADMIN") {

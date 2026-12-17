@@ -1,16 +1,17 @@
 import Link from "next/link";
 import { returnVehicleAction } from "@/actions/stock";
+import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Field, Flash, PageHeader, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
-import { requireUser } from "@/lib/session";
+import { requireRole } from "@/lib/session";
 
 export default async function ReturnsPage({
   searchParams,
 }: {
   searchParams: Promise<{ error?: string; ok?: string }>;
 }) {
-  const user = await requireUser();
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
   const params = await searchParams;
   const organizationId = user.organizationId;
   const isTechnician = user.role === "TECHNICIAN";
@@ -48,9 +49,9 @@ export default async function ReturnsPage({
         description="Send unused stock from a vehicle back to a warehouse. Your name is stored on the movement."
       />
       <p className="text-sm text-ink-soft">
-        Equipment already at a customer site is on{" "}
+        Equipment already used, including units with no customer, is on{" "}
         <Link href="/installed" className="font-medium text-pine">
-          Installed units
+          Used units
         </Link>
         .
       </p>
@@ -96,13 +97,12 @@ export default async function ReturnsPage({
                 </label>
               ))}
               <Field label="Warehouse">
-                <select name="warehouseId" className={inputClass} defaultValue={warehouses[0]?.id}>
-                  {warehouses.map((warehouse) => (
-                    <option key={warehouse.id} value={warehouse.id}>
-                      {warehouse.name}
-                    </option>
-                  ))}
-                </select>
+                <ChoiceField
+                  name="warehouseId"
+                  label="Warehouse"
+                  defaultValue={warehouses[0]?.id ?? ""}
+                  options={warehouses.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))}
+                />
               </Field>
               <Field label="Note">
                 <input name="note" className={inputClass} />

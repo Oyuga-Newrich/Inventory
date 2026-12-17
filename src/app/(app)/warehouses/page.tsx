@@ -7,7 +7,7 @@ export default async function WarehousesPage({
 }: {
   searchParams: Promise<{ error?: string; ok?: string; view?: string }>;
 }) {
-  const user = await requireRole(["ADMIN", "STOREKEEPER"]);
+  const user = await requireRole(["ADMIN", "NOC", "STOREKEEPER"]);
   const params = await searchParams;
   const organizationId = user.organizationId;
 
@@ -79,6 +79,7 @@ export default async function WarehousesPage({
       vehicles={boardVehicles}
       initialView={params.view}
       isAdmin={user.role === "ADMIN"}
+      canMove={user.role !== "NOC"}
       error={params.error}
       ok={params.ok}
     />

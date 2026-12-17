@@ -8,6 +8,7 @@ import {
   verifySessionToken,
 } from "@/lib/auth-token";
 import { prisma } from "@/lib/db";
+import { releaseVehiclesAtMidnight } from "@/lib/vehicle-log";
 import { endOfWorkDay } from "@/lib/workday";
 
 export type CurrentUser = SessionPayload & {
@@ -39,6 +40,7 @@ export async function clearSession() {
 }
 
 export async function getCurrentUser(): Promise<CurrentUser | null> {
+  await releaseVehiclesAtMidnight();
   const jar = await cookies();
   const token = jar.get(SESSION_COOKIE)?.value;
   if (!token) return null;
@@ -55,6 +57,9 @@ export async function getCurrentUser(): Promise<CurrentUser | null> {
     return null;
   }
   if (user.organization.suspended && user.role !== "SYSTEM") {
+    return null;
+  }
+  if (user.deactivated) {
     return null;
   }
 

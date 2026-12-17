@@ -64,6 +64,29 @@ button {
   font: inherit;
 }
 
+/* A CSS-variable background makes the Windows select popup transparent. */
+select {
+  background-color: #ffffff;
+  color: #071018;
+}
+
+@media (prefers-color-scheme: dark) {
+  html:not([data-theme="light"]) select {
+    background-color: #121a2b;
+    color: #e8eef8;
+  }
+}
+
+html[data-theme="dark"] select {
+  background-color: #121a2b;
+  color: #e8eef8;
+}
+
+html[data-theme="light"] select {
+  background-color: #ffffff;
+  color: #071018;
+}
+
 .warehouse-theme {
   --wh-bg: var(--color-paper);
   --wh-card: var(--color-card);

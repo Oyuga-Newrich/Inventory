@@ -3,6 +3,7 @@ import type { HolderType, JobKind, JobPriority, JobStatus, MovementType, Role, S
 export const ROLE_LABEL: Record<Role, string> = {
   SYSTEM: "System admin",
   ADMIN: "Admin",
+  NOC: "NOC",
   STOREKEEPER: "Storekeeper",
   TECHNICIAN: "Technician",
 };
@@ -14,11 +15,12 @@ export const STATUS_LABEL: Record<SerialStatus, string> = {
   INSTALLED: "Installed",
   HOTSPOT: "At a hotspot",
   RETIRED: "Retired",
+  STOLEN: "Stolen",
 };
 
 export const MOVEMENT_LABEL: Record<MovementType, string> = {
   RECEIVE: "Receive",
-  ISSUE: "Issue",
+  ISSUE: "Dispatch",
   INSTALL: "Install",
   RETURN: "Return",
   TRANSFER: "Transfer",
@@ -27,6 +29,8 @@ export const MOVEMENT_LABEL: Record<MovementType, string> = {
   TEST: "Testing",
   UPGRADE: "Upgrade",
   RETRIEVE: "Retrieve",
+  USE: "Used",
+  STOLEN: "Stolen",
 };
 
 export const JOB_KIND_LABEL: Record<JobKind, string> = {

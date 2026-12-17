@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ChoiceField } from "@/components/choice-field";
 import { Field, inputClass } from "@/components/ui";
 import { JOB_KINDS } from "@/lib/jobs";
 import { JOB_KIND_LABEL } from "@/lib/labels";
@@ -33,36 +34,20 @@ export function JobFields({
   return (
     <>
       <Field label="Type">
-        <select name="kind" className={inputClass} defaultValue={kindDefault}>
-          {JOB_KINDS.map((item) => (
-            <option key={item} value={item}>
-              {JOB_KIND_LABEL[item]}
-            </option>
-          ))}
-        </select>
+        <ChoiceField name="kind" label="Type" defaultValue={kindDefault} options={JOB_KINDS.map((item) => ({ value: item, label: JOB_KIND_LABEL[item] }))} />
       </Field>
       {firstPlace ? (
         <Field label="Place">
-          <select name="place" className={inputClass} required value={place} onChange={(event) => setPlace(event.target.value)}>
-            {sites.length > 0 ? (
-              <optgroup label="Customer sites">
-                {sites.map((item) => (
-                  <option key={item.id} value={`site:${item.id}`}>
-                    {item.label}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-            {hotspots.length > 0 ? (
-              <optgroup label="Hotspots">
-                {hotspots.map((item) => (
-                  <option key={item.id} value={`hotspot:${item.id}`}>
-                    {item.label}
-                  </option>
-                ))}
-              </optgroup>
-            ) : null}
-          </select>
+          <ChoiceField
+            name="place"
+            label="Place"
+            value={place}
+            onChange={setPlace}
+            options={[
+              ...sites.map((item) => ({ value: `site:${item.id}`, label: item.label })),
+              ...hotspots.map((item) => ({ value: `hotspot:${item.id}`, label: item.label })),
+            ]}
+          />
         </Field>
       ) : (
         <p className="text-sm text-ink-soft">Add a customer site or a hotspot before scheduling this work.</p>
@@ -74,14 +59,12 @@ export function JobFields({
         </Field>
       ) : (
         <Field label="Client">
-          <select name="customerId" className={inputClass} defaultValue={customerId ?? ""}>
-            <option value="">No client</option>
-            {clients.map((client) => (
-              <option key={client.id} value={client.id}>
-                {client.name}
-              </option>
-            ))}
-          </select>
+          <ChoiceField
+            name="customerId"
+            label="Client"
+            defaultValue={customerId ?? ""}
+            options={[{ value: "", label: "No client" }, ...clients.map((client) => ({ value: client.id, label: client.name }))]}
+          />
         </Field>
       )}
     </>

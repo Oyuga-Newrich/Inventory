@@ -7,6 +7,7 @@ import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
 import { openVehicleJob } from "@/lib/crew";
+import { recordVehicleStay, releaseVehiclesAtMidnight } from "@/lib/vehicle-log";
 import { clearSession, getCurrentUser, requireRole, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
@@ -111,13 +112,32 @@ export async function login(formData: FormData) {
     if (user.organization.suspended && user.role !== "SYSTEM") {
       throw new AppError("This company is suspended");
     }
+    if (user.deactivated) {
+      throw new AppError("This account is deactivated");
+    }
+    await releaseVehiclesAtMidnight();
+    const fresh = await prisma.user.findUnique({ where: { id: user.id }, select: { activeVehicleId: true } });
+    const activeVehicleId = fresh?.activeVehicleId ?? null;
     if (user.role === "SYSTEM") next = "/system";
     if (user.role === "TECHNICIAN") {
-      const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
-      if (open) next = "/schedule";
-      else {
+      const open = await openVehicleJob(user.organizationId, activeVehicleId);
+      if (open) {
+        next = "/schedule";
+        await recordVehicleStay(prisma, {
+          organizationId: user.organizationId,
+          userId: user.id,
+          userName: user.name,
+          vehicleId: activeVehicleId,
+        });
+      } else {
         next = "/vehicles";
         await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
+        await recordVehicleStay(prisma, {
+          organizationId: user.organizationId,
+          userId: user.id,
+          userName: user.name,
+          vehicleId: null,
+        });
       }
     }
     await setSession({
@@ -140,7 +160,15 @@ export async function logout() {
   const user = await getCurrentUser();
   if (user?.role === "TECHNICIAN") {
     const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
-    if (!open) await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
+    if (!open) {
+      await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
+      await recordVehicleStay(prisma, {
+        organizationId: user.organizationId,
+        userId: user.userId,
+        userName: user.name,
+        vehicleId: null,
+      });
+    }
   }
   await clearSession();
   redirect("/login");
@@ -201,12 +229,111 @@ export async function updateTeamRole(formData: FormData) {
     if (!member) throw new AppError("That person is not in your company");
     if (member.role === "ADMIN" && role !== "ADMIN") {
       const admins = await prisma.user.count({
-        where: { organizationId: actor.organizationId, role: "ADMIN" },
+        where: { organizationId: actor.organizationId, role: "ADMIN", deactivated: false },
       });
       if (admins <= 1) throw new AppError("The company needs at least one admin");
     }
-    await prisma.user.update({ where: { id: member.id }, data: { role } });
+    if (member.role === "TECHNICIAN" && role !== "TECHNICIAN" && member.activeVehicleId) {
+      const open = await openVehicleJob(actor.organizationId, member.activeVehicleId);
+      if (open) throw new AppError("Finish the job on their car before changing this role");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: member.id },
+        data: { role, ...(role === "TECHNICIAN" ? {} : { activeVehicleId: null }) },
+      });
+      if (role !== "TECHNICIAN") {
+        await recordVehicleStay(tx, {
+          organizationId: actor.organizationId,
+          userId: member.id,
+          userName: member.name,
+          vehicleId: null,
+        });
+      }
+    });
     return "Role saved. They will see it the next time they sign in.";
+  });
+}
+
+export async function assignTeamVehicle(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    const userId = idFrom(formData, "userId", "Teammate");
+    const vehicleId = String(formData.get("vehicleId") ?? "").trim();
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member || member.role === "SYSTEM") throw new AppError("That person is not in your company");
+    if (member.role !== "TECHNICIAN") throw new AppError("Only a technician is assigned to a car");
+    if (vehicleId) {
+      const vehicle = await prisma.vehicle.findFirst({
+        where: { id: vehicleId, organizationId: actor.organizationId },
+      });
+      if (!vehicle) throw new AppError("That vehicle is not in your company");
+    }
+    const open = await openVehicleJob(actor.organizationId, member.activeVehicleId);
+    if (open && vehicleId !== member.activeVehicleId) {
+      throw new AppError("Finish the job on their car before changing vehicles");
+    }
+    await prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id: member.id },
+        data: { activeVehicleId: vehicleId || null },
+      });
+      await recordVehicleStay(tx, {
+        organizationId: actor.organizationId,
+        userId: member.id,
+        userName: member.name,
+        vehicleId: vehicleId || null,
+      });
+    });
+    return vehicleId ? "Vehicle assigned" : "Vehicle cleared";
+  });
+}
+
+export async function resetTeamPassword(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    const userId = idFrom(formData, "userId", "Teammate");
+    const next = passwordFrom(formData);
+    const confirm = String(formData.get("confirmPassword") ?? "");
+    if (next !== confirm) throw new AppError("New password does not match");
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member || member.role === "SYSTEM") throw new AppError("That person is not in your company");
+    await prisma.user.update({
+      where: { id: member.id },
+      data: { passwordHash: await bcrypt.hash(next, 10) },
+    });
+    return `${member.name} can sign in with the new password`;
+  });
+}
+
+export async function setTeamDeactivated(formData: FormData) {
+  const actor = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/team");
+  await runAction(returnTo, async () => {
+    if (String(formData.get("confirm") ?? "") !== "yes") {
+      throw new AppError("Confirm this change");
+    }
+    const userId = idFrom(formData, "userId", "Teammate");
+    const deactivate = String(formData.get("deactivated") ?? "") === "yes";
+    if (userId === actor.userId) throw new AppError("You cannot deactivate your own account");
+    const member = await prisma.user.findFirst({
+      where: { id: userId, organizationId: actor.organizationId },
+    });
+    if (!member || member.role === "SYSTEM") throw new AppError("That person is not in your company");
+    if (deactivate && member.role === "ADMIN") {
+      const admins = await prisma.user.count({
+        where: { organizationId: actor.organizationId, role: "ADMIN", deactivated: false },
+      });
+      if (admins <= 1) throw new AppError("The company needs at least one admin");
+    }
+    await prisma.user.update({ where: { id: member.id }, data: { deactivated: deactivate } });
+    return deactivate ? `${member.name} is deactivated` : `${member.name} can sign in again`;
   });
 }
 
@@ -222,17 +349,31 @@ export async function deleteTeamMember(formData: FormData) {
     const member = await prisma.user.findFirst({
       where: { id: userId, organizationId: actor.organizationId },
     });
-    if (!member) throw new AppError("That person is not in your company");
-    if (member.role === "ADMIN") {
+    if (!member || member.role === "SYSTEM") throw new AppError("That person is not in your company");
+    if (member.role === "ADMIN" && !member.deactivated) {
       const admins = await prisma.user.count({
-        where: { organizationId: actor.organizationId, role: "ADMIN" },
+        where: { organizationId: actor.organizationId, role: "ADMIN", deactivated: false },
       });
       if (admins <= 1) throw new AppError("The company needs at least one admin");
     }
     await prisma.$transaction(async (tx) => {
+      await recordVehicleStay(tx, {
+        organizationId: actor.organizationId,
+        userId: member.id,
+        userName: member.name,
+        vehicleId: null,
+      });
       await tx.movement.updateMany({
         where: { organizationId: actor.organizationId, actorId: member.id },
-        data: { actorName: member.name },
+        data: { actorId: null, actorName: member.name },
+      });
+      await tx.job.updateMany({
+        where: { organizationId: actor.organizationId, assigneeId: member.id },
+        data: { assigneeId: null },
+      });
+      await tx.vehicleStay.updateMany({
+        where: { organizationId: actor.organizationId, userId: member.id },
+        data: { userId: null },
       });
       await tx.user.delete({ where: { id: member.id } });
     });
@@ -241,7 +382,7 @@ export async function deleteTeamMember(formData: FormData) {
 }
 
 export async function changePassword(formData: FormData) {
-  const user = await requireRole(["TECHNICIAN"]);
+  const user = await requireRole(["TECHNICIAN", "NOC"]);
   const returnTo = returnPath(formData, "/settings");
   await runAction(returnTo, async () => {
     const current = String(formData.get("currentPassword") ?? "");
@@ -250,7 +391,7 @@ export async function changePassword(formData: FormData) {
     if (next !== confirm) throw new AppError("New password does not match");
     if (current === next) throw new AppError("Choose a different password");
     const record = await prisma.user.findFirst({
-      where: { id: user.userId, organizationId: user.organizationId, role: "TECHNICIAN" },
+      where: { id: user.userId, organizationId: user.organizationId },
     });
     if (!record) throw new AppError("Account not found");
     const matches = await bcrypt.compare(current, record.passwordHash);

@@ -8,6 +8,7 @@ import { AppError } from "@/lib/errors";
 import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom, systemPath } from "@/lib/form";
 import { isPlan, planLabel } from "@/lib/plans";
 import { requireRole } from "@/lib/session";
+import { recordVehicleStay } from "@/lib/vehicle-log";
 
 export async function createCompany(formData: FormData) {
   await requireRole(["SYSTEM"]);
@@ -158,6 +159,12 @@ export async function deleteCompanyUser(formData: FormData) {
       if (admins <= 1) throw new AppError("This company needs at least one admin");
     }
     await prisma.$transaction(async (tx) => {
+      await recordVehicleStay(tx, {
+        organizationId,
+        userId: member.id,
+        userName: member.name,
+        vehicleId: null,
+      });
       await tx.movement.updateMany({
         where: { organizationId, actorId: member.id },
         data: { actorName: member.name },
@@ -189,6 +196,7 @@ export async function deleteCompany(formData: FormData) {
       await tx.serialUnit.deleteMany({ where: { organizationId } });
       await tx.stockBalance.deleteMany({ where: { organizationId } });
       await tx.user.updateMany({ where: { organizationId }, data: { activeVehicleId: null } });
+      await tx.vehicleStay.deleteMany({ where: { organizationId } });
       await tx.vehicle.deleteMany({ where: { organizationId } });
       await tx.site.deleteMany({ where: { organizationId } });
       await tx.hotspot.deleteMany({ where: { organizationId } });

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createWarehouse, deleteWarehouse, renameWarehouse } from "@/actions/catalog";
 import { adjustAction, moveWarehouseAction, retireAction } from "@/actions/stock";
+import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Flash } from "@/components/ui";
 
@@ -27,6 +28,7 @@ export function WarehouseBoard({
   vehicles,
   initialView,
   isAdmin,
+  canMove = true,
   error,
   ok,
 }: {
@@ -34,6 +36,7 @@ export function WarehouseBoard({
   vehicles: Vehicle[];
   initialView?: string;
   isAdmin: boolean;
+  canMove?: boolean;
   error?: string;
   ok?: string;
 }) {
@@ -42,7 +45,7 @@ export function WarehouseBoard({
   const [tab, setTab] = useState<"serials" | "bulk">("serials");
   const [query, setQuery] = useState("");
   const [productId, setProductId] = useState("");
-  const [collapsed, setCollapsed] = useState<Set<string>>(new Set());
+  const [opened, setOpened] = useState<Set<string>>(new Set());
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [menuId, setMenuId] = useState<string | null>(null);
   const [settings, setSettings] = useState(false);
@@ -70,6 +73,7 @@ export function WarehouseBoard({
     setDestination("");
     setQuery("");
     setProductId("");
+    setOpened(new Set());
     setTab("serials");
   }, [activeId]);
 
@@ -198,34 +202,25 @@ export function WarehouseBoard({
       <section className="mt-4 rounded-xl border border-[var(--wh-line)] bg-[var(--wh-card)]">
         {active ? (
           <>
-            <div className="flex flex-wrap items-end justify-between gap-3 border-b border-[var(--wh-line)] px-4 pt-4">
-              <div>
+            <div className="border-b border-[var(--wh-line)] px-4 pt-4">
+              <div className="flex items-start justify-between gap-3">
                 <h2 className="text-lg font-semibold">{active.name}</h2>
-                <div className="mt-3 flex gap-4 text-sm">
-                  <Tab on={tab === "serials"} onClick={() => setTab("serials")}>
-                    Serial units ({active.serials.length})
-                  </Tab>
-                  <Tab on={tab === "bulk"} onClick={() => setTab("bulk")}>
-                    Bulk quantities ({active.balances.length})
-                  </Tab>
-                </div>
-              </div>
-              {isAdmin ? (
-                <div className="relative mb-3" ref={settingsRef}>
-                  <button
-                    type="button"
-                    aria-expanded={settings}
-                    aria-haspopup="menu"
-                    onClick={() => setSettings((value) => !value)}
-                    className="inline-flex items-center gap-1.5 text-sm text-[var(--wh-muted)]"
-                  >
-                    <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden>
-                      <circle cx="4" cy="10" r="1.4" />
-                      <circle cx="10" cy="10" r="1.4" />
-                      <circle cx="16" cy="10" r="1.4" />
-                    </svg>
-                    Warehouse settings
-                  </button>
+                {isAdmin ? (
+                  <div className="relative -mr-1 -mt-1" ref={settingsRef}>
+                    <button
+                      type="button"
+                      aria-label="Warehouse settings"
+                      aria-expanded={settings}
+                      aria-haspopup="menu"
+                      onClick={() => setSettings((value) => !value)}
+                      className="inline-flex size-8 items-center justify-center rounded-md text-[var(--wh-muted)]"
+                    >
+                      <svg viewBox="0 0 20 20" className="size-4" fill="currentColor" aria-hidden>
+                        <circle cx="4" cy="10" r="1.4" />
+                        <circle cx="10" cy="10" r="1.4" />
+                        <circle cx="16" cy="10" r="1.4" />
+                      </svg>
+                    </button>
                   {settings ? (
                     <div role="menu" className="absolute right-0 z-30 mt-1 w-52 rounded-lg border border-[var(--wh-line)] bg-[var(--wh-card)] py-1 shadow-xl">
                       <button
@@ -252,28 +247,36 @@ export function WarehouseBoard({
                       </button>
                     </div>
                   ) : null}
-                </div>
-              ) : null}
+                  </div>
+                ) : null}
+              </div>
+              <div className="mt-3 flex gap-4 text-sm">
+                <Tab on={tab === "serials"} onClick={() => setTab("serials")}>
+                  Serial units ({active.serials.length})
+                </Tab>
+                <Tab on={tab === "bulk"} onClick={() => setTab("bulk")}>
+                  Bulk quantities ({active.balances.length})
+                </Tab>
+              </div>
             </div>
 
             {tab === "serials" ? (
               <div>
-                <div className="flex items-center gap-3 border-b border-[var(--wh-line)] px-4 py-3">
+                <div className="flex flex-col gap-3 border-b border-[var(--wh-line)] px-4 py-3 sm:flex-row sm:items-center">
                   <input
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search serial or product..."
                     aria-label="Search serial or product"
-                    className={`${barControl} min-w-0 flex-1`}
+                    className={`${barControl} w-full min-w-0 sm:flex-1`}
                   />
-                  <select value={productId} onChange={(event) => setProductId(event.target.value)} aria-label="Product" className={`${barControl} w-44 shrink-0`}>
-                    <option value="">All products</option>
-                    {products.map(([id, name]) => (
-                      <option key={id} value={id}>
-                        {name}
-                      </option>
-                    ))}
-                  </select>
+                  <ChoiceField
+                    label="Product"
+                    value={productId}
+                    onChange={setProductId}
+                    className="w-full shrink-0 sm:w-44"
+                    options={[{ value: "", label: "All products" }, ...products.map(([id, name]) => ({ value: id, label: name }))]}
+                  />
                 </div>
                 {groups.length === 0 ? (
                   <p className="px-4 py-8 text-sm text-[var(--wh-muted)]">No serialized equipment in this warehouse.</p>
@@ -282,21 +285,23 @@ export function WarehouseBoard({
                     {groups.map((group) => {
                       const ids = group.serials.map((serial) => serial.id);
                       const allOn = ids.every((id) => selected.has(id));
-                      const open = !collapsed.has(group.id);
+                      const open = opened.has(group.id);
                       return (
                         <div key={group.id} className="border-b border-[var(--wh-line)] last:border-0">
                           <div className="flex items-center gap-3 px-4 py-3">
-                            <input
-                              type="checkbox"
-                              checked={allOn}
-                              onChange={() => toggleGroup(ids, !allOn)}
-                              aria-label={`Select ${group.name}`}
-                              className="size-4"
-                            />
+                            {canMove ? (
+                              <input
+                                type="checkbox"
+                                checked={allOn}
+                                onChange={() => toggleGroup(ids, !allOn)}
+                                aria-label={`Select ${group.name}`}
+                                className="size-4"
+                              />
+                            ) : null}
                             <button
                               type="button"
                               onClick={() =>
-                                setCollapsed((current) => {
+                                setOpened((current) => {
                                   const next = new Set(current);
                                   if (next.has(group.id)) next.delete(group.id);
                                   else next.add(group.id);
@@ -313,15 +318,18 @@ export function WarehouseBoard({
                           {open
                             ? group.serials.map((serial) => (
                                 <div key={serial.id} className="flex items-center gap-3 border-t border-[var(--wh-line)] px-4 py-2.5 pl-11">
-                                  <input
-                                    type="checkbox"
-                                    checked={selected.has(serial.id)}
-                                    onChange={() => toggle(serial.id)}
-                                    aria-label={serial.serialNumber}
-                                    className="size-4"
-                                  />
+                                  {canMove ? (
+                                    <input
+                                      type="checkbox"
+                                      checked={selected.has(serial.id)}
+                                      onChange={() => toggle(serial.id)}
+                                      aria-label={serial.serialNumber}
+                                      className="size-4"
+                                    />
+                                  ) : null}
                                   <span className="min-w-0 flex-1 font-mono text-sm">{serial.serialNumber}</span>
                                   <span className="rounded-full border border-[var(--wh-line)] px-2 py-0.5 text-xs text-[var(--wh-pill)]">In warehouse</span>
+                                  {canMove ? (
                                   <div className="relative" ref={menuId === serial.id ? menuRef : undefined}>
                                     <button
                                       type="button"
@@ -365,6 +373,7 @@ export function WarehouseBoard({
                                       </div>
                                     ) : null}
                                   </div>
+                                  ) : null}
                                 </div>
                               ))
                             : null}
@@ -385,6 +394,7 @@ export function WarehouseBoard({
                     <p className="mt-1 text-sm text-[var(--wh-muted)]">
                       {balance.quantity} {balance.unit} on hand
                     </p>
+                    {canMove ? (
                     <div className="mt-3 flex flex-wrap items-end gap-3">
                       {destinations.length > 0 ? (
                         <form action={moveWarehouseAction} className="flex flex-wrap items-end gap-2">
@@ -392,13 +402,13 @@ export function WarehouseBoard({
                           <input type="hidden" name="fromWarehouseId" value={active.id} />
                           <input type="hidden" name="productId" value={balance.productId} />
                           <input name="quantity" type="number" min={1} required placeholder="Qty" className={`${barControl} w-24`} />
-                          <select name="toWarehouseId" className={`${barControl} w-44 shrink-0`} defaultValue={destinations[0]?.id}>
-                            {destinations.map((warehouse) => (
-                              <option key={warehouse.id} value={warehouse.id}>
-                                {warehouse.name}
-                              </option>
-                            ))}
-                          </select>
+                          <ChoiceField
+                            name="toWarehouseId"
+                            label="Destination"
+                            defaultValue={destinations[0]?.id ?? ""}
+                            className="w-44"
+                            options={destinations.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))}
+                          />
                           <SubmitButton>Move</SubmitButton>
                         </form>
                       ) : null}
@@ -411,6 +421,7 @@ export function WarehouseBoard({
                         <SubmitButton tone="ghost">Apply</SubmitButton>
                       </form>
                     </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
@@ -501,7 +512,7 @@ export function WarehouseBoard({
           </form>
         </Dialog>
       ) : null}
-      {active && tab === "serials" && selected.size > 0 ? (
+      {canMove && active && tab === "serials" && selected.size > 0 ? (
         <div className="pointer-events-none fixed inset-x-0 bottom-5 z-30 flex justify-center px-4 md:left-60">
           <div className="pointer-events-auto flex items-center gap-2 rounded-full border border-[var(--wh-line)] bg-[var(--wh-card)] px-3 py-2 shadow-2xl">
             <span className="px-1 text-sm text-[var(--wh-muted)]">{selected.size} selected</span>
@@ -537,20 +548,13 @@ export function WarehouseBoard({
               {countLabel(moveIds.length, "unit")} from {active.name}
             </p>
             <Field label="Destination">
-              <select
+              <ChoiceField
                 name="toWarehouseId"
-                required
+                label="Destination"
                 value={destination}
-                onChange={(event) => setDestination(event.target.value)}
-                className={fieldClass}
-              >
-                <option value="">Choose destination...</option>
-                {destinations.map((warehouse) => (
-                  <option key={warehouse.id} value={warehouse.id}>
-                    {warehouse.name}
-                  </option>
-                ))}
-              </select>
+                onChange={setDestination}
+                options={[{ value: "", label: "Choose destination..." }, ...destinations.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))]}
+              />
             </Field>
             <div className="flex justify-end gap-2">
               <button type="button" onClick={() => setMoveIds(null)} className={quietButton}>

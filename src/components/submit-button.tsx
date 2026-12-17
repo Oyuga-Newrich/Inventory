@@ -6,16 +6,20 @@ export function SubmitButton({
   children,
   tone = "primary",
   formAction,
+  formNoValidate = false,
   disabled = false,
   name,
   value,
+  className = "",
 }: {
   children: React.ReactNode;
   tone?: "primary" | "ghost" | "danger";
   formAction?: (formData: FormData) => void | Promise<void>;
+  formNoValidate?: boolean;
   disabled?: boolean;
   name?: string;
   value?: string;
+  className?: string;
 }) {
   const { pending } = useFormStatus();
   const tones = {
@@ -29,8 +33,9 @@ export function SubmitButton({
       name={name}
       value={value}
       formAction={formAction}
+      formNoValidate={formNoValidate}
       disabled={pending || disabled}
-      className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2.5 text-base font-medium disabled:opacity-60 md:min-h-0 md:py-2 md:text-sm ${tones[tone]}`}
+      className={`inline-flex min-h-11 items-center justify-center rounded-md px-4 py-2.5 text-base font-medium disabled:opacity-60 md:min-h-0 md:py-2 md:text-sm ${tones[tone]} ${className}`}
     >
       {pending ? "Saving..." : children}
     </button>

@@ -5,13 +5,16 @@ import { AppError } from "@/lib/errors";
 import {
   deltaFrom,
   idFrom,
+  hotspotListQuery,
   installedListQuery,
   noteFrom,
-  parseSerialList,
   quantitiesFrom,
+  serialGroupsFrom,
   quantityFrom,
   returnPath,
+  scheduleListQuery,
   serialIdsFrom,
+  vehicleBoardQuery,
   warehouseViewQuery,
 } from "@/lib/form";
 import { requireRole, type CurrentUser } from "@/lib/session";
@@ -19,10 +22,14 @@ import {
   adjustStock,
   finishTesting,
   installHotspot,
+  installHotspotFromWarehouse,
   installStock,
+  useFromWarehouse,
+  useUpStock,
   issueStock,
   receiveStock,
   moveBetweenWarehouses,
+  reportHotspotStolen,
   retireSerial,
   retrieveToVehicle,
   returnFromVehicle,
@@ -42,22 +49,17 @@ export async function receiveAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER"]);
   const returnTo = returnPath(formData, "/receive");
   await runAction(returnTo, async () => {
-    const productId = idFrom(formData, "productId", "Product");
     const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
-    const tracking = String(formData.get("tracking") ?? "");
     const note = noteFrom(formData);
-    const serials = tracking === "SERIAL" ? parseSerialList(String(formData.get("serials") ?? "")) : [];
-    const quantity = tracking === "QUANTITY" ? quantityFrom(formData) : null;
     const result = await receiveStock({
       organizationId: user.organizationId,
       actorId: user.userId,
-      productId,
+      actorName: user.name,
       warehouseId,
-      serials,
-      quantity,
+      serials: serialGroupsFrom(formData),
+      quantities: quantitiesFrom(formData),
       note,
     });
-    if (tracking !== "SERIAL") return `Received ${quantity}`;
     const received = result.added === 1 ? "Received 1 unit." : `Received ${result.added} units.`;
     const skipped =
       result.skipped.length === 0
@@ -74,24 +76,59 @@ export async function issueAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
   const returnTo = returnPath(formData, "/issue");
   await runAction(returnTo, async () => {
-    const productId = idFrom(formData, "productId", "Product");
     const warehouseId = idFrom(formData, "warehouseId", "Warehouse");
     const vehicleId = assignedVehicle(user) ?? idFrom(formData, "vehicleId", "Vehicle");
-    const tracking = String(formData.get("tracking") ?? "");
     const note = noteFrom(formData);
-    const serialIds = tracking === "SERIAL" ? serialIdsFrom(formData) : [];
-    const quantity = tracking === "QUANTITY" ? quantityFrom(formData) : null;
     await issueStock({
       organizationId: user.organizationId,
       actorId: user.userId,
-      productId,
+      actorName: user.name,
       warehouseId,
       vehicleId,
-      serialIds,
-      quantity,
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
       note,
     });
-    return "Issued to the vehicle. This movement is recorded against your name.";
+    return "Dispatched to the vehicle. This movement is recorded against your name.";
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : returnTo === "/schedule" ? scheduleListQuery(formData) : undefined);
+}
+
+export async function useUpAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/vehicles");
+  await runAction(returnTo, async () => {
+    const vehicleId = idFrom(formData, "vehicleId", "Vehicle");
+    const assigned = assignedVehicle(user);
+    if (assigned && vehicleId !== assigned) {
+      throw new AppError("You can only use equipment from the car you are in.");
+    }
+    await useUpStock({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      actorName: user.name,
+      vehicleId,
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Recorded as maintenance. It is not tied to a customer.";
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
+}
+
+export async function useFromWarehouseAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "NOC", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/installed");
+  await runAction(returnTo, async () => {
+    await useFromWarehouse({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      actorName: user.name,
+      warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
+      serialIds: serialIdsFrom(formData),
+      quantities: quantitiesFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Recorded as used from the warehouse. It did not go through a vehicle.";
   });
 }
 
@@ -114,7 +151,7 @@ export async function installAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Installed at the customer site. This is recorded against your name.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 
 export async function takeForTestingAction(formData: FormData) {
@@ -134,7 +171,7 @@ export async function takeForTestingAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Taken for testing. It stays on the car until the test is finished.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 
 export async function finishTestingAction(formData: FormData) {
@@ -154,7 +191,7 @@ export async function finishTestingAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Testing finished. The unit is available on the car again.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 
 export async function installHotspotAction(formData: FormData) {
@@ -175,7 +212,25 @@ export async function installHotspotAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Installed at the hotspot. It is not tied to a customer.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
+}
+
+export async function installHotspotFromWarehouseAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "NOC", "STOREKEEPER"]);
+  const returnTo = returnPath(formData, "/hotspots");
+  const query = returnTo === "/hotspots" ? hotspotListQuery(formData) : undefined;
+  await runAction(returnTo, async () => {
+    await installHotspotFromWarehouse({
+      organizationId: user.organizationId,
+      actorId: user.userId,
+      actorName: user.name,
+      warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
+      hotspotId: idFrom(formData, "hotspotId", "Hotspot"),
+      serialIds: serialIdsFrom(formData),
+      note: noteFrom(formData),
+    });
+    return "Installed at the hotspot from the warehouse. It did not go through a vehicle.";
+  }, query);
 }
 
 export async function upgradeAction(formData: FormData) {
@@ -203,7 +258,7 @@ export async function upgradeAction(formData: FormData) {
 export async function retrieveAction(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER", "TECHNICIAN"]);
   const returnTo = returnPath(formData, "/installed");
-  const query = returnTo === "/installed" ? installedListQuery(formData) : undefined;
+  const query = returnTo === "/installed" ? installedListQuery(formData) : returnTo === "/hotspots" ? hotspotListQuery(formData) : undefined;
   await runAction(
     returnTo,
     async () => {
@@ -217,6 +272,28 @@ export async function retrieveAction(formData: FormData) {
         note: noteFrom(formData),
       });
       return "Retrieved onto the car. Return it to the warehouse when it is back at the store.";
+    },
+    query,
+  );
+}
+
+export async function reportStolenAction(formData: FormData) {
+  const user = await requireRole(["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"]);
+  const returnTo = returnPath(formData, "/hotspots");
+  const query = returnTo === "/hotspots" ? hotspotListQuery(formData) : undefined;
+  await runAction(
+    returnTo,
+    async () => {
+      if (String(formData.get("confirm") ?? "") !== "yes") {
+        throw new AppError("Confirm that this hotspot was stolen");
+      }
+      const count = await reportHotspotStolen({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        hotspotId: idFrom(formData, "hotspotId", "Hotspot"),
+        note: noteFrom(formData),
+      });
+      return count === 0 ? "Hotspot marked stolen" : count === 1 ? "Hotspot marked stolen. 1 unit written off." : `Hotspot marked stolen. ${count} units written off.`;
     },
     query,
   );
@@ -241,7 +318,7 @@ export async function transferAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Moved to the other vehicle. This transfer is recorded against your name.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 
 export async function returnVehicleAction(formData: FormData) {
@@ -263,7 +340,7 @@ export async function returnVehicleAction(formData: FormData) {
       note: noteFrom(formData),
     });
     return "Returned to the warehouse. This movement is recorded against your name.";
-  });
+  }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 
 export async function returnInstalledAction(formData: FormData) {

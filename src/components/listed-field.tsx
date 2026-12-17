@@ -1,3 +1,4 @@
+import { ChoiceField } from "@/components/choice-field";
 import { Field, inputClass } from "@/components/ui";
 
 export function ListedField({
@@ -44,13 +45,12 @@ export function ListedField({
 
   return (
     <Field label={label}>
-      <select name={name} required className={inputClass} defaultValue={defaultValue || choices[0]}>
-        {choices.map((choice) => (
-          <option key={choice} value={choice}>
-            {choice}
-          </option>
-        ))}
-      </select>
+      <ChoiceField
+        name={name}
+        label={label}
+        defaultValue={defaultValue || choices[0]}
+        options={choices.map((choice) => ({ value: choice, label: choice }))}
+      />
     </Field>
   );
 }

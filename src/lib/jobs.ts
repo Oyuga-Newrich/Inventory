@@ -11,6 +11,25 @@ export function todayKey() {
   return workDayKey();
 }
 
+/** An invoice follow-up. The technician already recorded the equipment, so the office only closes it. */
+export function isInvoiceJob(title: string) {
+  return title.startsWith("Invoice · ");
+}
+
+/** Shillings stored as cents. Empty when nothing was entered. */
+export function formatInvoiceAmount(cents: number) {
+  if (!cents) return "";
+  return new Intl.NumberFormat("en-KE", { style: "currency", currency: "KES" }).format(cents / 100);
+}
+
+/** Invoice follow-ups and urgent jobs, including after they are closed, so they stay easy to spot. */
+export function jobAttention(job: { title: string; priority: JobPriority; status: JobStatus }) {
+  if (job.status === "CANCELLED") return null;
+  if (isInvoiceJob(job.title)) return "invoice" as const;
+  if (job.priority === "URGENT") return "urgent" as const;
+  return null;
+}
+
 export function dayKeyFromDate(date: Date) {
   return date.toISOString().slice(0, 10);
 }

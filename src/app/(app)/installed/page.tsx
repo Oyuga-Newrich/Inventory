@@ -1,14 +1,18 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { retireAction, retrieveAction, returnInstalledAction, upgradeAction } from "@/actions/stock";
+import { TechnicianInstalls } from "@/components/technician-installs";
+import { WarehouseUseForm } from "@/components/warehouse-use-form";
+import { ChoiceField } from "@/components/choice-field";
 import { SelectPage } from "@/components/select-page";
 import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
-import { productLabel } from "@/lib/labels";
+import { actorLabel, formatWhen, productLabel } from "@/lib/labels";
 import { requireUser } from "@/lib/session";
 
 const PAGE_SIZE = 25;
+const unitColumns = "md:grid-cols-[auto_minmax(0,1.15fr)_minmax(0,0.75fr)_minmax(0,0.8fr)_minmax(0,1fr)_auto] md:gap-3";
 
 type InstalledFilters = {
   q: string;
@@ -21,17 +25,22 @@ type InstalledFilters = {
 export default async function InstalledPage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string; q?: string; product?: string; site?: string; page?: string; id?: string }>;
+  searchParams: Promise<{ error?: string; ok?: string; q?: string; product?: string; site?: string; page?: string; id?: string; all?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
+  if (user.role === "TECHNICIAN" && params.all !== "1") {
+    return <TechnicianInstalls error={params.error} ok={params.ok} />;
+  }
   const organizationId = user.organizationId;
   const filters = readFilters(params);
   const where = installedWhere(organizationId, filters);
   const canRetire = user.role === "ADMIN" || user.role === "STOREKEEPER";
+  const canRecordDirect = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER";
   const isTechnician = user.role === "TECHNICIAN";
+  const viewOnly = user.role === "NOC";
 
-  const [products, sites, warehouses, vehicles, replacements, total, selected] = await Promise.all([
+  const [products, sites, warehouses, vehicles, replacements, total, selected, usedQuantity, catalog, stockSerials, stockBalances] = await Promise.all([
     prisma.product.findMany({
       where: { organizationId, tracking: "SERIAL" },
       orderBy: { name: "asc" },
@@ -58,9 +67,33 @@ export default async function InstalledPage({
     filters.id
       ? prisma.serialUnit.findFirst({
           where: { id: filters.id, organizationId, status: "INSTALLED" },
-          include: { product: true, site: { include: { customer: true } } },
+          include: {
+            product: true,
+            site: { include: { customer: true } },
+            movements: { orderBy: { createdAt: "desc" }, take: 1, select: { note: true } },
+          },
         })
       : Promise.resolve(null),
+    prisma.movement.findMany({
+      where: { organizationId, type: "USE", serialUnitId: null, toHolderType: null },
+      orderBy: { createdAt: "desc" },
+      take: 40,
+      include: { product: true, actor: true, job: { select: { title: true, location: true, customer: { select: { name: true } } } } },
+    }),
+    prisma.product.findMany({
+      where: { organizationId },
+      orderBy: { name: "asc" },
+      select: { id: true, sku: true, name: true, category: true, tracking: true, unit: true },
+    }),
+    prisma.serialUnit.findMany({
+      where: { organizationId, status: "IN_STOCK", warehouseId: { not: null } },
+      orderBy: { serialNumber: "asc" },
+      select: { id: true, serialNumber: true, productId: true, warehouseId: true },
+    }),
+    prisma.stockBalance.findMany({
+      where: { organizationId, holderType: "WAREHOUSE", quantity: { gt: 0 } },
+      select: { productId: true, holderId: true, quantity: true },
+    }),
   ]);
 
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -71,7 +104,11 @@ export default async function InstalledPage({
     orderBy: [{ serialNumber: "asc" }, { id: "asc" }],
     skip: (page - 1) * PAGE_SIZE,
     take: PAGE_SIZE,
-    include: { product: true, site: { include: { customer: true } } },
+    include: {
+      product: true,
+      site: { include: { customer: true } },
+      movements: { orderBy: { createdAt: "desc" }, take: 1, select: { note: true } },
+    },
   });
 
   const filtering = Boolean(view.q || view.product || view.site);
@@ -81,10 +118,26 @@ export default async function InstalledPage({
   return (
     <div>
       <PageHeader
-        title="Installed units"
-        description="Search by serial, product, customer, or site. Retrieve a unit onto a car, upgrade the site with a replacement, or send it back to a warehouse."
+        title="Used units"
+        description="Units at a customer, and units used with a reason or a place and no customer. Admins, NOC, and storekeepers can record use straight from a warehouse."
       />
       <Flash error={params.error} ok={params.ok} />
+      {canRecordDirect ? (
+        <div className="mb-6">
+          <WarehouseUseForm
+            products={catalog}
+            warehouses={warehouses.map((warehouse) => ({ id: warehouse.id, name: warehouse.name }))}
+            serials={stockSerials.flatMap((serial) =>
+              serial.warehouseId ? [{ id: serial.id, serialNumber: serial.serialNumber, productId: serial.productId, warehouseId: serial.warehouseId }] : [],
+            )}
+            balances={stockBalances.map((balance) => ({
+              productId: balance.productId,
+              warehouseId: balance.holderId,
+              quantity: balance.quantity,
+            }))}
+          />
+        </div>
+      ) : null}
       <div className="grid gap-6">
         <Card title="Find a unit">
           <form method="get" action="/installed" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 lg:items-end">
@@ -93,29 +146,25 @@ export default async function InstalledPage({
                 name="q"
                 defaultValue={view.q}
                 className={inputClass}
-                placeholder="Serial, product, customer, or site"
+                placeholder="Serial, product, customer, site, or reason"
                 autoComplete="off"
               />
             </Field>
             <Field label="Product">
-              <select name="product" defaultValue={view.product} className={inputClass}>
-                <option value="">Any product</option>
-                {products.map((product) => (
-                  <option key={product.id} value={product.id}>
-                    {productLabel(product)}
-                  </option>
-                ))}
-              </select>
+              <ChoiceField
+                name="product"
+                label="Product"
+                defaultValue={view.product}
+                options={[{ value: "", label: "Any product" }, ...products.map((product) => ({ value: product.id, label: productLabel(product) }))]}
+              />
             </Field>
             <Field label="Site">
-              <select name="site" defaultValue={view.site} className={inputClass}>
-                <option value="">Any site</option>
-                {sites.map((site) => (
-                  <option key={site.name} value={site.name}>
-                    {site.name}
-                  </option>
-                ))}
-              </select>
+              <ChoiceField
+                name="site"
+                label="Site"
+                defaultValue={view.site}
+                options={[{ value: "", label: "Any site" }, ...sites.map((site) => ({ value: site.name, label: site.name }))]}
+              />
             </Field>
             <div className="flex gap-2">
               <button
@@ -136,9 +185,9 @@ export default async function InstalledPage({
           </form>
         </Card>
 
-        <div className={selected ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(18rem,1fr)]" : "grid gap-6"}>
+        <div className={selected ? "grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(16rem,20rem)]" : "grid gap-6"}>
           {selected ? (
-            <div className="lg:order-2 lg:sticky lg:top-6">
+            <div className="min-w-0 lg:order-2 lg:sticky lg:top-6">
               <Card
                 title={selected.serialNumber}
                 action={
@@ -149,66 +198,76 @@ export default async function InstalledPage({
               >
                 <p className="text-sm">{selected.product.name}</p>
                 <p className="mt-1 text-sm text-ink-soft">
-                  {selected.site?.customer.name ?? "No customer"} — {selected.site?.name ?? "No site"}
+                  {selected.site
+                    ? `${selected.site.customer.name} — ${selected.site.name}`
+                    : `No customer. ${selected.movements[0]?.note || "No reason recorded"}`}
                 </p>
-                <form action={upgradeAction} className="mt-4 grid gap-3 border-t border-line pt-4">
-                  <h3 className="text-sm font-medium">Upgrade this site</h3>
-                  <KeepFilters filters={view} />
-                  <input type="hidden" name="serialId" value={selected.id} />
-                  {replacements.length === 0 ? (
-                    <p className="text-sm text-ink-soft">Put the replacement on a car before upgrading this site.</p>
-                  ) : (
-                    <>
-                      <Field label="Replacement from the car">
-                        <select name="replacementId" required className={inputClass} defaultValue={replacements[0]?.id}>
-                          {replacements.map((unit) => (
-                            <option key={unit.id} value={unit.id}>
-                              {unit.serialNumber} · {unit.product.name}
-                              {isTechnician || !unit.vehicle ? "" : ` · ${unit.vehicle.name}`}
-                            </option>
-                          ))}
-                        </select>
-                      </Field>
-                      <Field label="Note">
-                        <input name="note" className={inputClass} placeholder="What changed at the site" />
-                      </Field>
-                      <div>
-                        <SubmitButton>Upgrade this site</SubmitButton>
-                      </div>
-                    </>
-                  )}
-                </form>
-                {canRetire ? (
-                  <form action={retireAction} className="mt-4 grid gap-3">
-                    <KeepFilters filters={view} />
-                    <input type="hidden" name="serialId" value={selected.id} />
-                    <Field label="Reason">
-                      <input name="note" required className={inputClass} placeholder="Why this unit is leaving service" />
-                    </Field>
-                    <label className="flex items-center gap-2 text-sm">
-                      <input type="checkbox" name="confirm" value="yes" required className="size-4" />
-                      Confirm retire
-                    </label>
-                    <div>
-                      <SubmitButton tone="danger">Retire</SubmitButton>
-                    </div>
-                  </form>
-                ) : (
-                  <p className="mt-4 text-sm text-ink-soft">Tick this unit in the list to bring it back onto your car.</p>
+                {viewOnly ? null : (
+                  <>
+                    {selected.site ? (
+                    <form action={upgradeAction} className="mt-4 grid gap-3 border-t border-line pt-4">
+                      <h3 className="text-sm font-medium">Upgrade this site</h3>
+                      <KeepFilters filters={view} />
+                      <input type="hidden" name="serialId" value={selected.id} />
+                      {replacements.length === 0 ? (
+                        <p className="text-sm text-ink-soft">Put the replacement on a car before upgrading this site.</p>
+                      ) : (
+                        <>
+                          <Field label="Replacement from the car">
+                            <ChoiceField
+                              name="replacementId"
+                              label="Replacement from the car"
+                              defaultValue={replacements[0]?.id ?? ""}
+                              options={replacements.map((unit) => ({
+                                value: unit.id,
+                                label: `${unit.serialNumber} · ${unit.product.name}${isTechnician || !unit.vehicle ? "" : ` · ${unit.vehicle.name}`}`,
+                              }))}
+                            />
+                          </Field>
+                          <Field label="Note">
+                            <input name="note" className={inputClass} placeholder="What changed at the site" />
+                          </Field>
+                          <div>
+                            <SubmitButton>Upgrade this site</SubmitButton>
+                          </div>
+                        </>
+                      )}
+                    </form>
+                    ) : null}
+                    {canRetire ? (
+                      <form action={retireAction} className="mt-4 grid gap-3">
+                        <KeepFilters filters={view} />
+                        <input type="hidden" name="serialId" value={selected.id} />
+                        <Field label="Reason">
+                          <input name="note" required className={inputClass} placeholder="Why this unit is leaving service" />
+                        </Field>
+                        <label className="flex items-center gap-2 text-sm">
+                          <input type="checkbox" name="confirm" value="yes" required className="size-4" />
+                          Confirm retire
+                        </label>
+                        <div>
+                          <SubmitButton tone="danger">Retire</SubmitButton>
+                        </div>
+                      </form>
+                    ) : (
+                      <p className="mt-4 text-sm text-ink-soft">Tick this unit in the list to bring it back onto your car.</p>
+                    )}
+                  </>
                 )}
               </Card>
             </div>
           ) : null}
 
-          <Card title={total === 1 ? "1 installed unit" : `${total} installed units`}>
+          <div className="min-w-0">
+          <Card title={total === 1 ? "1 used unit" : `${total} used units`}>
             {units.length === 0 ? (
               <Empty>
-                {filtering ? "No installed units match these filters." : "No equipment is installed at a customer site."}
+                {filtering ? "No used units match these filters." : "No serial equipment has been used yet."}
               </Empty>
             ) : (
-              <form action={isTechnician ? retrieveAction : returnInstalledAction} className="grid gap-4">
+              <form action={viewOnly ? undefined : isTechnician ? retrieveAction : returnInstalledAction} className="grid gap-4">
                 <KeepFilters filters={{ ...view, id: "" }} />
-                {isTechnician ? (
+                {viewOnly ? null : isTechnician ? (
                   <div className="grid gap-3 border-b border-line pb-4 md:grid-cols-[1fr_auto] md:items-end">
                     <Field label="Note">
                       <input name="note" className={inputClass} placeholder="Retrieved from the site" />
@@ -221,23 +280,21 @@ export default async function InstalledPage({
                   <div className="grid gap-3 border-b border-line pb-4">
                     <div className="grid gap-3 md:grid-cols-2">
                       <Field label="Warehouse">
-                        <select name="warehouseId" className={inputClass} defaultValue={warehouses[0]?.id}>
-                          {warehouses.map((warehouse) => (
-                            <option key={warehouse.id} value={warehouse.id}>
-                              {warehouse.name}
-                            </option>
-                          ))}
-                        </select>
+                        <ChoiceField
+                          name="warehouseId"
+                          label="Warehouse"
+                          defaultValue={warehouses[0]?.id ?? ""}
+                          options={warehouses.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))}
+                        />
                       </Field>
                       {vehicles.length > 0 ? (
                         <Field label="Car, if retrieving">
-                          <select name="vehicleId" className={inputClass} defaultValue={vehicles[0]?.id}>
-                            {vehicles.map((vehicle) => (
-                              <option key={vehicle.id} value={vehicle.id}>
-                                {vehicle.name} · {vehicle.plate}
-                              </option>
-                            ))}
-                          </select>
+                          <ChoiceField
+                            name="vehicleId"
+                            label="Car, if retrieving"
+                            defaultValue={vehicles[0]?.id ?? ""}
+                            options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · ${vehicle.plate}` }))}
+                          />
                         </Field>
                       ) : null}
                     </div>
@@ -255,12 +312,12 @@ export default async function InstalledPage({
                   </div>
                 )}
                 <SelectPage />
-                <div className="hidden gap-3 px-3 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid md:grid-cols-[auto_minmax(8rem,1fr)_minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(6rem,0.8fr)_auto]">
+                <div className={`hidden px-3 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid ${unitColumns}`}>
                   <span />
                   <span>Serial</span>
                   <span>Product</span>
                   <span>Customer</span>
-                  <span>Site</span>
+                  <span>Where or why</span>
                   <span />
                 </div>
                 <ul className="grid gap-2">
@@ -269,24 +326,30 @@ export default async function InstalledPage({
                     return (
                       <li
                         key={unit.id}
-                        className={`rounded-lg border px-3 py-3 text-sm md:grid md:grid-cols-[auto_minmax(8rem,1fr)_minmax(8rem,1.2fr)_minmax(8rem,1fr)_minmax(6rem,0.8fr)_auto] md:items-center md:gap-3 ${
+                        className={`min-w-0 overflow-hidden rounded-lg border px-3 py-3 text-sm md:grid md:items-center ${unitColumns} ${
                           open ? "border-pine bg-pine/10" : "border-line"
                         }`}
                       >
                         <div className="flex items-start gap-3 md:contents">
-                          <input type="checkbox" name="serialId" value={unit.id} aria-label={unit.serialNumber} className="mt-0.5 size-4 md:mt-0" />
+                          {viewOnly ? (
+                            <span className="hidden md:block" />
+                          ) : (
+                            <input type="checkbox" name="serialId" value={unit.id} aria-label={unit.serialNumber} className="mt-0.5 size-4 shrink-0 md:mt-0" />
+                          )}
                           <div className="min-w-0 md:contents">
-                            <p className="font-mono text-xs md:text-sm">{unit.serialNumber}</p>
-                            <p className="mt-1 md:mt-0">{unit.product.name}</p>
+                            <p className="min-w-0 truncate font-mono text-xs md:text-sm">{unit.serialNumber}</p>
+                            <p className="mt-1 min-w-0 truncate md:mt-0">{unit.product.name}</p>
                             <p className="mt-1 text-ink-soft md:hidden">
-                              {unit.site?.customer.name ?? "No customer"} — {unit.site?.name ?? "No site"}
+                              {unit.site
+                                ? `${unit.site.customer.name} — ${unit.site.name}`
+                                : `No customer. ${unit.movements[0]?.note || "No reason recorded"}`}
                             </p>
-                            <p className="hidden text-ink-soft md:block">{unit.site?.customer.name ?? "—"}</p>
-                            <p className="hidden text-ink-soft md:block">{unit.site?.name ?? "—"}</p>
+                            <p className="hidden min-w-0 truncate text-ink-soft md:block">{unit.site?.customer.name ?? "—"}</p>
+                            <p className="hidden min-w-0 truncate text-ink-soft md:block">{unit.site?.name || unit.movements[0]?.note || "—"}</p>
                           </div>
                         </div>
-                        <Link href={installedHref({ ...view, id: unit.id })} className="mt-2 inline-block font-medium text-pine md:mt-0 md:text-right">
-                          Upgrade
+                        <Link href={installedHref({ ...view, id: unit.id })} className="mt-2 inline-block shrink-0 font-medium text-pine md:mt-0 md:text-right">
+                          {viewOnly ? "Open" : "Upgrade"}
                         </Link>
                       </li>
                     );
@@ -321,7 +384,32 @@ export default async function InstalledPage({
               </form>
             )}
           </Card>
+          </div>
         </div>
+
+        <Card title={usedQuantity.length === 1 ? "1 quantity used" : `${usedQuantity.length} quantities used`}>
+          {usedQuantity.length === 0 ? (
+            <Empty>No quantity has been used yet. Record it from a warehouse, or from a vehicle, with a reason or a place and no customer.</Empty>
+          ) : (
+            <ul className="grid gap-2">
+              {usedQuantity.map((movement) => (
+                <li key={movement.id} className="rounded-lg border border-line px-3 py-3 text-sm">
+                  <p className="font-medium">
+                    {movement.quantity} {movement.product.unit} · {movement.product.name}
+                  </p>
+                  <p className="mt-1 text-ink-soft">
+                    {movement.job?.customer?.name ? movement.job.customer.name : "No customer"}
+                    {" · "}
+                    {movement.note || movement.job?.location || movement.job?.title || "No reason recorded"}
+                  </p>
+                  <p className="mt-1 text-ink-soft">
+                    {formatWhen(movement.createdAt)} · {actorLabel(movement.actor, movement.actorName)}
+                  </p>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
       </div>
     </div>
   );
@@ -365,6 +453,7 @@ function installedWhere(organizationId: string, filters: InstalledFilters): Pris
       { site: { name: { contains: filters.q } } },
       { site: { customer: { name: { contains: filters.q } } } },
       { site: { customer: { accountNumber: { contains: filters.q } } } },
+      { movements: { some: { note: { contains: filters.q } } } },
     ];
   }
   return where;

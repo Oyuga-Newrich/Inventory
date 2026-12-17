@@ -84,30 +84,38 @@ async function changeBalance(
 export async function receiveStock(input: {
   organizationId: string;
   actorId: string;
-  productId: string;
+  actorName: string;
   warehouseId: string;
-  serials: string[];
-  quantity: number | null;
+  serials: { productId: string; serialNumbers: string[] }[];
+  quantities: { productId: string; quantity: number }[];
   note: string;
 }): Promise<{ added: number; skipped: string[] }> {
-  return prisma.$transaction(async (tx) => {
-    const product = await productInCompany(tx, input.organizationId, input.productId);
-    await warehouseInCompany(tx, input.organizationId, input.warehouseId);
+  const serialCount = input.serials.reduce((sum, group) => sum + group.serialNumbers.length, 0);
+  if (serialCount === 0 && input.quantities.length === 0) throw new AppError("Add at least one unit");
+  if (serialCount > 200) throw new AppError("Receive up to 200 serial numbers at a time");
 
-    if (product.tracking === "SERIAL") {
-      if (input.serials.length === 0) throw new AppError("Enter at least one serial number");
+  return prisma.$transaction(async (tx) => {
+    await warehouseInCompany(tx, input.organizationId, input.warehouseId);
+    let added = 0;
+    const skipped: string[] = [];
+
+    for (const group of input.serials) {
+      const product = await productInCompany(tx, input.organizationId, group.productId);
+      if (product.tracking !== "SERIAL") throw new AppError(`${product.name} is tracked by quantity`);
       const existing = await tx.serialUnit.findMany({
         where: {
           organizationId: input.organizationId,
           productId: product.id,
-          serialNumber: { in: input.serials },
+          serialNumber: { in: group.serialNumbers },
         },
         select: { serialNumber: true },
       });
       const taken = new Set(existing.map((row) => row.serialNumber));
-      const skipped = input.serials.filter((serialNumber) => taken.has(serialNumber));
-      const fresh = input.serials.filter((serialNumber) => !taken.has(serialNumber));
-      for (const serialNumber of fresh) {
+      for (const serialNumber of group.serialNumbers) {
+        if (taken.has(serialNumber)) {
+          skipped.push(serialNumber);
+          continue;
+        }
         const unit = await tx.serialUnit.create({
           data: {
             organizationId: input.organizationId,
@@ -127,65 +135,71 @@ export async function receiveStock(input: {
             toHolderType: "WAREHOUSE",
             toHolderId: input.warehouseId,
             actorId: input.actorId,
+            actorName: input.actorName,
             note: input.note,
           },
         });
+        added += 1;
       }
-      return { added: fresh.length, skipped };
     }
 
-    if (!input.quantity) throw new AppError("Enter a quantity to receive");
-    await changeBalance(tx, {
-      organizationId: input.organizationId,
-      productId: product.id,
-      holderType: "WAREHOUSE",
-      holderId: input.warehouseId,
-      delta: input.quantity,
-    });
-    await tx.movement.create({
-      data: {
+    for (const item of input.quantities) {
+      const product = await productInCompany(tx, input.organizationId, item.productId);
+      if (product.tracking !== "QUANTITY") throw new AppError(`${product.name} is tracked by serial number`);
+      await changeBalance(tx, {
         organizationId: input.organizationId,
-        type: "RECEIVE",
         productId: product.id,
-        quantity: input.quantity,
-        toHolderType: "WAREHOUSE",
-        toHolderId: input.warehouseId,
-        actorId: input.actorId,
-        note: input.note,
-      },
-    });
-    return { added: input.quantity, skipped: [] };
+        holderType: "WAREHOUSE",
+        holderId: input.warehouseId,
+        delta: item.quantity,
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "RECEIVE",
+          productId: product.id,
+          quantity: item.quantity,
+          toHolderType: "WAREHOUSE",
+          toHolderId: input.warehouseId,
+          actorId: input.actorId,
+          actorName: input.actorName,
+          note: input.note,
+        },
+      });
+      added += item.quantity;
+    }
+
+    return { added, skipped };
   });
 }
 
 export async function issueStock(input: {
   organizationId: string;
   actorId: string;
-  productId: string;
+  actorName: string;
   warehouseId: string;
   vehicleId: string;
   serialIds: string[];
-  quantity: number | null;
+  quantities: { productId: string; quantity: number }[];
   note: string;
 }) {
+  if (input.serialIds.length === 0 && input.quantities.length === 0) {
+    throw new AppError("Pick at least one item");
+  }
   await prisma.$transaction(async (tx) => {
-    const product = await productInCompany(tx, input.organizationId, input.productId);
     await warehouseInCompany(tx, input.organizationId, input.warehouseId);
     await vehicleInCompany(tx, input.organizationId, input.vehicleId);
 
-    if (product.tracking === "SERIAL") {
-      if (input.serialIds.length === 0) throw new AppError("Select at least one serial number");
+    if (input.serialIds.length > 0) {
       const units = await tx.serialUnit.findMany({
-        where: {
-          id: { in: input.serialIds },
-          organizationId: input.organizationId,
-          productId: product.id,
-        },
+        where: { id: { in: input.serialIds }, organizationId: input.organizationId },
+        include: { product: true },
       });
-      if (units.length !== input.serialIds.length) {
+      if (units.length !== new Set(input.serialIds).size) {
         throw new AppError("One of those serial numbers is not in your company");
       }
       for (const unit of units) {
+        if (unit.product.tracking !== "SERIAL") throw new AppError(`${unit.product.name} is not tracked by serial number`);
         if (unit.status !== "IN_STOCK" || unit.warehouseId !== input.warehouseId) {
           throw new AppError(`${unit.serialNumber} is not in that warehouse`);
         }
@@ -197,7 +211,7 @@ export async function issueStock(input: {
           data: {
             organizationId: input.organizationId,
             type: "ISSUE",
-            productId: product.id,
+            productId: unit.productId,
             serialUnitId: unit.id,
             quantity: 1,
             fromHolderType: "WAREHOUSE",
@@ -205,57 +219,59 @@ export async function issueStock(input: {
             toHolderType: "VEHICLE",
             toHolderId: input.vehicleId,
             actorId: input.actorId,
+            actorName: input.actorName,
             note: input.note,
           },
         });
       }
-      return;
     }
 
-    if (!input.quantity) throw new AppError("Enter a quantity to issue");
-    const balance = await tx.stockBalance.findUnique({
-      where: {
-        organizationId_productId_holderType_holderId: {
-          organizationId: input.organizationId,
-          productId: product.id,
-          holderType: "WAREHOUSE",
-          holderId: input.warehouseId,
+    for (const item of input.quantities) {
+      const product = await productInCompany(tx, input.organizationId, item.productId);
+      if (product.tracking !== "QUANTITY") throw new AppError(`${product.name} is tracked by serial number`);
+      const balance = await tx.stockBalance.findUnique({
+        where: {
+          organizationId_productId_holderType_holderId: {
+            organizationId: input.organizationId,
+            productId: product.id,
+            holderType: "WAREHOUSE",
+            holderId: input.warehouseId,
+          },
         },
-      },
-    });
-    if ((balance?.quantity ?? 0) < input.quantity) {
-      throw new AppError(
-        `Only ${balance?.quantity ?? 0} ${product.unit} of ${product.name} are in that warehouse`,
-      );
-    }
-    await changeBalance(tx, {
-      organizationId: input.organizationId,
-      productId: product.id,
-      holderType: "WAREHOUSE",
-      holderId: input.warehouseId,
-      delta: -input.quantity,
-    });
-    await changeBalance(tx, {
-      organizationId: input.organizationId,
-      productId: product.id,
-      holderType: "VEHICLE",
-      holderId: input.vehicleId,
-      delta: input.quantity,
-    });
-    await tx.movement.create({
-      data: {
+      });
+      if ((balance?.quantity ?? 0) < item.quantity) {
+        throw new AppError(`Only ${balance?.quantity ?? 0} ${product.unit} of ${product.name} are in that warehouse`);
+      }
+      await changeBalance(tx, {
         organizationId: input.organizationId,
-        type: "ISSUE",
         productId: product.id,
-        quantity: input.quantity,
-        fromHolderType: "WAREHOUSE",
-        fromHolderId: input.warehouseId,
-        toHolderType: "VEHICLE",
-        toHolderId: input.vehicleId,
-        actorId: input.actorId,
-        note: input.note,
-      },
-    });
+        holderType: "WAREHOUSE",
+        holderId: input.warehouseId,
+        delta: -item.quantity,
+      });
+      await changeBalance(tx, {
+        organizationId: input.organizationId,
+        productId: product.id,
+        holderType: "VEHICLE",
+        holderId: input.vehicleId,
+        delta: item.quantity,
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "ISSUE",
+          productId: product.id,
+          quantity: item.quantity,
+          fromHolderType: "WAREHOUSE",
+          fromHolderId: input.warehouseId,
+          toHolderType: "VEHICLE",
+          toHolderId: input.vehicleId,
+          actorId: input.actorId,
+          actorName: input.actorName,
+          note: input.note,
+        },
+      });
+    }
   });
 }
 
@@ -441,6 +457,7 @@ export async function installHotspot(input: {
       where: { id: input.hotspotId, organizationId: input.organizationId },
     });
     if (!hotspot) throw new AppError("Choose a hotspot in your company");
+    if (hotspot.stolenAt) throw new AppError("That hotspot was stolen. Choose another place.");
     const units = await serialsInCompany(tx, input.organizationId, input.serialIds);
     for (const unit of units) {
       if (unit.status !== "ON_VEHICLE" || unit.vehicleId !== vehicle.id) {
@@ -461,6 +478,52 @@ export async function installHotspot(input: {
           fromHolderId: vehicle.id,
           hotspotId: hotspot.id,
           actorId: input.actorId,
+          note: input.note,
+        },
+      });
+    }
+  });
+}
+
+/** Office staff install a serial at a hotspot straight from a warehouse. */
+export async function installHotspotFromWarehouse(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  warehouseId: string;
+  hotspotId: string;
+  serialIds: string[];
+  note: string;
+}) {
+  if (input.serialIds.length === 0) throw new AppError("Select a unit to install");
+  await prisma.$transaction(async (tx) => {
+    const warehouse = await warehouseInCompany(tx, input.organizationId, input.warehouseId);
+    const hotspot = await tx.hotspot.findFirst({
+      where: { id: input.hotspotId, organizationId: input.organizationId },
+    });
+    if (!hotspot) throw new AppError("Choose a hotspot in your company");
+    if (hotspot.stolenAt) throw new AppError("That hotspot was stolen. Choose another place.");
+    const units = await serialsInCompany(tx, input.organizationId, input.serialIds);
+    for (const unit of units) {
+      if (unit.status !== "IN_STOCK" || unit.warehouseId !== warehouse.id) {
+        throw new AppError(`${unit.serialNumber} is not in that warehouse`);
+      }
+      await tx.serialUnit.update({
+        where: { id: unit.id },
+        data: { status: "HOTSPOT", vehicleId: null, warehouseId: null, siteId: null, hotspotId: hotspot.id },
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "INSTALL",
+          productId: unit.productId,
+          serialUnitId: unit.id,
+          quantity: 1,
+          fromHolderType: "WAREHOUSE",
+          fromHolderId: warehouse.id,
+          hotspotId: hotspot.id,
+          actorId: input.actorId,
+          actorName: input.actorName,
           note: input.note,
         },
       });
@@ -545,10 +608,10 @@ export async function retrieveToVehicle(input: {
     const vehicle = await vehicleInCompany(tx, input.organizationId, input.vehicleId);
     const units = await serialsInCompany(tx, input.organizationId, input.serialIds);
     for (const unit of units) {
-      const fromSite = unit.status === "INSTALLED" && unit.siteId;
+      const fromUsed = unit.status === "INSTALLED";
       const fromHotspot = unit.status === "HOTSPOT" && unit.hotspotId;
-      if (!fromSite && !fromHotspot) {
-        throw new AppError(`${unit.serialNumber} is not installed at a site or a hotspot`);
+      if (!fromUsed && !fromHotspot) {
+        throw new AppError(`${unit.serialNumber} is not out as a used unit or at a hotspot`);
       }
       const siteId = unit.siteId;
       const hotspotId = unit.hotspotId;
@@ -693,8 +756,8 @@ export async function returnInstalled(input: {
       throw new AppError("One of those serial numbers is not in your company");
     }
     for (const unit of units) {
-      if (unit.status !== "INSTALLED" || !unit.siteId) {
-        throw new AppError(`${unit.serialNumber} is not installed at a site`);
+      if (unit.status !== "INSTALLED") {
+        throw new AppError(`${unit.serialNumber} is not a used unit`);
       }
       const siteId = unit.siteId;
       await tx.serialUnit.update({
@@ -933,7 +996,7 @@ export async function adjustStock(input: {
     const product = await productInCompany(tx, input.organizationId, input.productId);
     await warehouseInCompany(tx, input.organizationId, input.warehouseId);
     if (product.tracking !== "QUANTITY") {
-      throw new AppError("Serialized equipment is adjusted by receiving, issuing, or retiring a unit");
+      throw new AppError("Serialized equipment is adjusted by receiving, dispatching, or retiring a unit");
     }
     if (!input.note) throw new AppError("Add a note explaining the adjustment");
     await changeBalance(tx, {
@@ -957,6 +1020,49 @@ export async function adjustStock(input: {
         note: input.note,
       },
     });
+  });
+}
+
+export async function reportHotspotStolen(input: {
+  organizationId: string;
+  actorId: string;
+  hotspotId: string;
+  note: string;
+}) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Add a note about what was stolen");
+  return prisma.$transaction(async (tx) => {
+    const hotspot = await tx.hotspot.findFirst({
+      where: { id: input.hotspotId, organizationId: input.organizationId },
+    });
+    if (!hotspot) throw new AppError("That hotspot is not in your company");
+    if (hotspot.stolenAt) throw new AppError("This hotspot is already marked stolen");
+    const units = await tx.serialUnit.findMany({
+      where: { organizationId: input.organizationId, hotspotId: hotspot.id, status: "HOTSPOT" },
+    });
+    for (const unit of units) {
+      await tx.serialUnit.update({
+        where: { id: unit.id },
+        data: { status: "STOLEN", warehouseId: null, vehicleId: null, siteId: null, hotspotId: null },
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "STOLEN",
+          productId: unit.productId,
+          serialUnitId: unit.id,
+          quantity: 1,
+          hotspotId: hotspot.id,
+          actorId: input.actorId,
+          note,
+        },
+      });
+    }
+    await tx.hotspot.update({
+      where: { id: hotspot.id },
+      data: { stolenAt: new Date() },
+    });
+    return units.length;
   });
 }
 
@@ -996,6 +1102,295 @@ export async function retireSerial(input: {
   });
 }
 
+export async function useUpStock(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  vehicleId: string;
+  serialIds: string[];
+  quantities: { productId: string; quantity: number }[];
+  note: string;
+  jobId?: string | null;
+}) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Add a reason or where it was used");
+  if (input.serialIds.length === 0 && input.quantities.length === 0) {
+    throw new AppError("Select a unit or enter a quantity to use");
+  }
+  await prisma.$transaction(async (tx) => {
+    const vehicle = await vehicleInCompany(tx, input.organizationId, input.vehicleId);
+    if (input.serialIds.length > 0) {
+      const units = await tx.serialUnit.findMany({
+        where: { id: { in: input.serialIds }, organizationId: input.organizationId },
+      });
+      if (units.length !== input.serialIds.length) {
+        throw new AppError("One of those serial numbers is not in your company");
+      }
+      for (const unit of units) {
+        if (unit.status !== "ON_VEHICLE" || unit.vehicleId !== vehicle.id) {
+          throw new AppError(`${unit.serialNumber} is not on that vehicle`);
+        }
+        await tx.serialUnit.update({
+          where: { id: unit.id },
+          data: { status: "INSTALLED", vehicleId: null, warehouseId: null, siteId: null, hotspotId: null },
+        });
+        await tx.movement.create({
+          data: {
+            organizationId: input.organizationId,
+            type: "USE",
+            productId: unit.productId,
+            serialUnitId: unit.id,
+            quantity: 1,
+            fromHolderType: "VEHICLE",
+            fromHolderId: vehicle.id,
+            actorId: input.actorId,
+            actorName: input.actorName,
+            jobId: input.jobId ?? null,
+            note,
+          },
+        });
+      }
+    }
+    for (const item of input.quantities) {
+      await consumeQuantity(tx, {
+        organizationId: input.organizationId,
+        actorId: input.actorId,
+        actorName: input.actorName,
+        vehicleId: vehicle.id,
+        productId: item.productId,
+        quantity: item.quantity,
+        jobId: input.jobId ?? null,
+        note,
+      });
+    }
+  });
+}
+
+/** Office staff record use straight from a warehouse. The stock never goes onto a vehicle. */
+export async function useFromWarehouse(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  warehouseId: string;
+  serialIds: string[];
+  quantities: { productId: string; quantity: number }[];
+  note: string;
+  jobId?: string | null;
+}) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Add a reason or where it was used");
+  if (input.serialIds.length === 0 && input.quantities.length === 0) {
+    throw new AppError("Select a unit or enter a quantity to use");
+  }
+  await prisma.$transaction(async (tx) => {
+    const warehouse = await warehouseInCompany(tx, input.organizationId, input.warehouseId);
+    if (input.serialIds.length > 0) {
+      const units = await tx.serialUnit.findMany({
+        where: { id: { in: input.serialIds }, organizationId: input.organizationId },
+      });
+      if (units.length !== input.serialIds.length) {
+        throw new AppError("One of those serial numbers is not in your company");
+      }
+      for (const unit of units) {
+        if (unit.status !== "IN_STOCK" || unit.warehouseId !== warehouse.id) {
+          throw new AppError(`${unit.serialNumber} is not in that warehouse`);
+        }
+        await tx.serialUnit.update({
+          where: { id: unit.id },
+          data: { status: "INSTALLED", vehicleId: null, warehouseId: null, siteId: null, hotspotId: null },
+        });
+        await tx.movement.create({
+          data: {
+            organizationId: input.organizationId,
+            type: "USE",
+            productId: unit.productId,
+            serialUnitId: unit.id,
+            quantity: 1,
+            fromHolderType: "WAREHOUSE",
+            fromHolderId: warehouse.id,
+            actorId: input.actorId,
+            actorName: input.actorName,
+            jobId: input.jobId ?? null,
+            note,
+          },
+        });
+      }
+    }
+    for (const item of input.quantities) {
+      const product = await productInCompany(tx, input.organizationId, item.productId);
+      if (product.tracking !== "QUANTITY") throw new AppError(`${product.name} is tracked by serial number`);
+      const balance = await tx.stockBalance.findUnique({
+        where: {
+          organizationId_productId_holderType_holderId: {
+            organizationId: input.organizationId,
+            productId: product.id,
+            holderType: "WAREHOUSE",
+            holderId: warehouse.id,
+          },
+        },
+      });
+      const onHand = balance?.quantity ?? 0;
+      if (onHand < item.quantity) {
+        throw new AppError(`Only ${onHand} ${product.unit} of ${product.name} are in that warehouse`);
+      }
+      await changeBalance(tx, {
+        organizationId: input.organizationId,
+        productId: product.id,
+        holderType: "WAREHOUSE",
+        holderId: warehouse.id,
+        delta: -item.quantity,
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "USE",
+          productId: product.id,
+          quantity: item.quantity,
+          fromHolderType: "WAREHOUSE",
+          fromHolderId: warehouse.id,
+          actorId: input.actorId,
+          actorName: input.actorName,
+          jobId: input.jobId ?? null,
+          note,
+        },
+      });
+    }
+  });
+}
+
+export async function consumeJobQuantity(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  jobId: string;
+  vehicleId: string;
+  productId: string;
+  quantity: number;
+}) {
+  return prisma.$transaction(async (tx) => {
+    await consumeQuantity(tx, { ...input, note: "Used on a job" });
+    return tx.jobEquipment.create({
+      data: {
+        organizationId: input.organizationId,
+        jobId: input.jobId,
+        productId: input.productId,
+        quantity: input.quantity,
+      },
+    });
+  });
+}
+
+export async function restoreJobQuantity(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  equipmentId: string;
+}) {
+  return prisma.$transaction(async (tx) => {
+    const row = await tx.jobEquipment.findFirst({
+      where: { id: input.equipmentId, organizationId: input.organizationId },
+      include: { product: true, job: true },
+    });
+    if (!row) throw new AppError("That equipment is not on this job");
+    if (!row.serialUnitId) {
+      if (!row.job.vehicleId) throw new AppError("That job is no longer on a car");
+      await changeBalance(tx, {
+        organizationId: input.organizationId,
+        productId: row.productId,
+        holderType: "VEHICLE",
+        holderId: row.job.vehicleId,
+        delta: row.quantity,
+      });
+      await tx.movement.create({
+        data: {
+          organizationId: input.organizationId,
+          type: "USE",
+          productId: row.productId,
+          quantity: row.quantity,
+          toHolderType: "VEHICLE",
+          toHolderId: row.job.vehicleId,
+          actorId: input.actorId,
+          actorName: input.actorName,
+          jobId: row.jobId,
+          note: "Put back on the car",
+        },
+      });
+    }
+    await tx.jobEquipment.delete({ where: { id: row.id } });
+    return row.product.name;
+  });
+}
+
+export async function releaseJobQuantities(input: {
+  organizationId: string;
+  actorId: string;
+  actorName: string;
+  jobId: string;
+}) {
+  const lines = await prisma.jobEquipment.findMany({
+    where: { organizationId: input.organizationId, jobId: input.jobId, serialUnitId: null },
+    select: { id: true },
+  });
+  for (const line of lines) {
+    await restoreJobQuantity({ ...input, equipmentId: line.id });
+  }
+  await prisma.jobEquipment.deleteMany({
+    where: { organizationId: input.organizationId, jobId: input.jobId },
+  });
+}
+
+async function consumeQuantity(
+  tx: Tx,
+  input: {
+    organizationId: string;
+    actorId: string;
+    actorName: string;
+    vehicleId: string;
+    productId: string;
+    quantity: number;
+    jobId: string | null;
+    note: string;
+  },
+) {
+  const product = await productInCompany(tx, input.organizationId, input.productId);
+  if (product.tracking !== "QUANTITY") throw new AppError(`${product.name} is tracked by serial number`);
+  const balance = await tx.stockBalance.findUnique({
+    where: {
+      organizationId_productId_holderType_holderId: {
+        organizationId: input.organizationId,
+        productId: product.id,
+        holderType: "VEHICLE",
+        holderId: input.vehicleId,
+      },
+    },
+  });
+  const onCar = balance?.quantity ?? 0;
+  if (onCar < input.quantity) {
+    throw new AppError(`Only ${onCar} ${product.unit} of ${product.name} are on this car`);
+  }
+  await changeBalance(tx, {
+    organizationId: input.organizationId,
+    productId: product.id,
+    holderType: "VEHICLE",
+    holderId: input.vehicleId,
+    delta: -input.quantity,
+  });
+  await tx.movement.create({
+    data: {
+      organizationId: input.organizationId,
+      type: "USE",
+      productId: product.id,
+      quantity: input.quantity,
+      fromHolderType: "VEHICLE",
+      fromHolderId: input.vehicleId,
+      actorId: input.actorId,
+      actorName: input.actorName,
+      jobId: input.jobId,
+      note: input.note,
+    },
+  });
+}
+
 export async function issueJobEquipment(input: {
   organizationId: string;
   actorId: string;
@@ -1011,7 +1406,7 @@ export async function issueJobEquipment(input: {
     for (const line of input.lines) {
       const product = await productInCompany(tx, input.organizationId, line.productId);
       if (product.tracking !== "QUANTITY") {
-        throw new AppError(`${product.name} is tracked by serial number. Issue it from the Issue page.`);
+        throw new AppError(`${product.name} is tracked by serial number. Dispatch it from the Dispatch page.`);
       }
       const source = await tx.stockBalance.findFirst({
         where: {
@@ -1023,7 +1418,7 @@ export async function issueJobEquipment(input: {
         orderBy: { quantity: "desc" },
       });
       if (!source) {
-        throw new AppError(`Not enough ${product.name} is together in one warehouse to issue.`);
+        throw new AppError(`Not enough ${product.name} is together in one warehouse to dispatch.`);
       }
       await changeBalance(tx, {
         organizationId: input.organizationId,
@@ -1052,7 +1447,7 @@ export async function issueJobEquipment(input: {
           actorId: input.actorId,
           actorName: input.actorName,
           jobId: input.jobId,
-          note: input.note || `Issued for ${product.name}`,
+          note: input.note || `Dispatched for ${product.name}`,
         },
       });
     }

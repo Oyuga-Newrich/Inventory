@@ -10,6 +10,12 @@ export function workDayKey(now = new Date()) {
   }).format(now);
 }
 
+/** Midnight at the start of the current work day in East Africa Time. */
+export function startOfWorkDay(now = new Date()) {
+  const [year, month, day] = workDayKey(now).split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, day - 1, 21, 0, 0));
+}
+
 /** Midnight at the end of the current work day in East Africa Time. */
 export function endOfWorkDay(now = new Date()) {
   const [year, month, day] = workDayKey(now).split("-").map(Number);

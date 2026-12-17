@@ -63,6 +63,7 @@ const statusTone: Record<SerialStatus, string> = {
   INSTALLED: "bg-pine/10 text-pine",
   HOTSPOT: "bg-kodi-orange/15 text-kodi-orange",
   RETIRED: "bg-ink/5 text-ink-soft",
+  STOLEN: "bg-danger/15 text-danger",
 };
 
 export function StatusBadge({ status, label }: { status: SerialStatus; label: string }) {

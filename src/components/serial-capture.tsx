@@ -47,8 +47,20 @@ async function nativeBarcodeDetector(): Promise<NativeDetector | null> {
   }
 }
 
-export function SerialCapture() {
-  const [serials, setSerials] = useState<string[]>([]);
+export function SerialCapture({
+  serials: controlled,
+  onChange,
+}: {
+  serials?: string[];
+  onChange?: (serials: string[]) => void;
+} = {}) {
+  const [internal, setInternal] = useState<string[]>([]);
+  const serials = controlled ?? internal;
+  function setSerials(update: string[] | ((current: string[]) => string[])) {
+    const next = typeof update === "function" ? update(serials) : update;
+    if (onChange) onChange(next);
+    else setInternal(next);
+  }
   const [draft, setDraft] = useState("");
   const [notice, setNotice] = useState("");
   const [cameraOpen, setCameraOpen] = useState(false);
@@ -384,7 +396,7 @@ export function SerialCapture() {
       )}
       {cameraError && !cameraOpen ? <p className="mt-2 text-sm text-danger">{cameraError}</p> : null}
       {notice ? <p className="mt-2 text-sm text-danger">{notice}</p> : null}
-      <input type="hidden" name="serials" value={serials.join("\n")} />
+      {onChange ? null : <input type="hidden" name="serials" value={serials.join("\n")} />}
       {serials.length === 0 ? (
         <p className="mt-3 text-sm text-ink-soft">No serials yet.</p>
       ) : (

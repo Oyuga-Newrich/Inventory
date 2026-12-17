@@ -20,6 +20,18 @@ export const RETURN_PATHS = new Set([
   "/system",
 ]);
 
+/** Keeps the vehicles board on the same car, tab, and panel after a save. */
+export function vehicleBoardQuery(formData: FormData) {
+  const params = new URLSearchParams();
+  const vehicle = String(formData.get("keep_vehicle") ?? "").trim();
+  const tab = String(formData.get("keep_tab") ?? "").trim();
+  const panel = String(formData.get("keep_panel") ?? "").trim();
+  if (/^[a-z0-9]+$/i.test(vehicle) && vehicle.length <= 40) params.set("vehicle", vehicle);
+  if (tab === "fleet" || tab === "history") params.set("tab", tab);
+  if (panel === "use" || panel === "move" || panel === "return" || panel === "test") params.set("panel", panel);
+  return params;
+}
+
 export function returnPath(formData: FormData, fallback: string) {
   const value = String(formData.get("returnTo") ?? "");
   return RETURN_PATHS.has(value) ? value : fallback;
@@ -42,6 +54,21 @@ export function customerListQuery(formData: FormData) {
   if (q) params.set("q", q);
   if (site) params.set("site", site);
   if (sites === "with" || sites === "without") params.set("sites", sites);
+  if (/^\d+$/.test(page)) {
+    const number = Number(page);
+    if (number > 1 && number < 100000) params.set("page", String(number));
+  }
+  if (/^[a-z0-9]+$/i.test(id) && id.length <= 40) params.set("id", id);
+  return params;
+}
+
+/** Search and open hotspot to put back on /hotspots. */
+export function hotspotListQuery(formData: FormData) {
+  const params = new URLSearchParams();
+  const q = String(formData.get("keep_q") ?? "").trim().slice(0, 80);
+  const page = String(formData.get("keep_page") ?? "").trim();
+  const id = String(formData.get("keep_id") ?? "").trim();
+  if (q) params.set("q", q);
   if (/^\d+$/.test(page)) {
     const number = Number(page);
     if (number > 1 && number < 100000) params.set("page", String(number));
@@ -100,7 +127,7 @@ export function passwordFrom(formData: FormData) {
 
 export function roleFrom(formData: FormData): Role {
   const role = String(formData.get("role") ?? "");
-  if (role !== "ADMIN" && role !== "STOREKEEPER" && role !== "TECHNICIAN") {
+  if (role !== "ADMIN" && role !== "NOC" && role !== "STOREKEEPER" && role !== "TECHNICIAN") {
     throw new AppError("Choose a role");
   }
   return role;
@@ -161,6 +188,14 @@ export function scheduleListQuery(formData: FormData) {
   if (who === "all" || who === "unassigned" || (/^[a-z0-9]+$/i.test(who) && who.length <= 40)) {
     params.set("who", who);
   }
+  const show = String(formData.get("keep_show") ?? "").trim();
+  if (/^[a-z_]{1,20}$/i.test(show) && show !== "all") params.set("show", show);
+  const q = String(formData.get("keep_q") ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 80);
+  if (q) params.set("q", q);
+  const job = String(formData.get("keep_job") ?? "").trim();
+  if (/^[a-z0-9]+$/i.test(job) && job.length <= 40) params.set("job", job);
+  const tab = String(formData.get("keep_tab") ?? "").trim();
+  if (tab === "mine" || tab === "all") params.set("tab", tab);
   return params;
 }
 
@@ -235,6 +270,26 @@ export function codesFromScan(raw: string) {
     return mac ? [mac] : [text];
   }
   return [text];
+}
+
+/** Serials typed for each product on the receive form, as serials_{productId}. */
+export function serialGroupsFrom(formData: FormData) {
+  const groups: { productId: string; serialNumbers: string[] }[] = [];
+  let total = 0;
+  for (const [key, value] of formData.entries()) {
+    if (!key.startsWith("serials_")) continue;
+    const raw = String(value).trim();
+    if (!raw) continue;
+    const productId = key.slice("serials_".length);
+    if (!/^[a-z0-9]+$/i.test(productId) || productId.length > 40) {
+      throw new AppError("That product is not in your company");
+    }
+    const serialNumbers = parseSerialList(raw);
+    total += serialNumbers.length;
+    groups.push({ productId, serialNumbers });
+  }
+  if (total > 200) throw new AppError("Receive up to 200 serial numbers at a time");
+  return groups;
 }
 
 export function parseSerialList(raw: string) {

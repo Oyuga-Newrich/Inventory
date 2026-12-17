@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import type { SerialStatus } from "@prisma/client";
 import { addCompanyUser, deleteCompany, deleteCompanyUser, setCompanySuspended, updateCompany, updateCompanyUser } from "@/actions/system";
+import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Flash, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
@@ -74,13 +75,12 @@ export default async function CompanyDetailPage({
             <input name="name" required defaultValue={company.name} className={inputClass} />
           </Field>
           <Field label="Plan">
-            <select name="plan" defaultValue={isPlan(company.plan) ? company.plan : "trial"} className={inputClass}>
-              {PLANS.map((plan) => (
-                <option key={plan} value={plan}>
-                  {PLAN_LABEL[plan]}
-                </option>
-              ))}
-            </select>
+            <ChoiceField
+              name="plan"
+              label="Plan"
+              defaultValue={isPlan(company.plan) ? company.plan : "trial"}
+              options={PLANS.map((plan) => ({ value: plan, label: PLAN_LABEL[plan] }))}
+            />
           </Field>
           <div className="md:col-span-2">
             <SubmitButton>Save company</SubmitButton>
@@ -193,13 +193,14 @@ export default async function CompanyDetailPage({
   );
 }
 
-function RoleSelect({ defaultValue }: { defaultValue: "ADMIN" | "STOREKEEPER" | "TECHNICIAN" }) {
+function RoleSelect({ defaultValue }: { defaultValue: "ADMIN" | "NOC" | "STOREKEEPER" | "TECHNICIAN" }) {
   return (
-    <select name="role" defaultValue={defaultValue} className={inputClass}>
-      <option value="ADMIN">{ROLE_LABEL.ADMIN}</option>
-      <option value="STOREKEEPER">{ROLE_LABEL.STOREKEEPER}</option>
-      <option value="TECHNICIAN">{ROLE_LABEL.TECHNICIAN}</option>
-    </select>
+    <ChoiceField
+      name="role"
+      label="Role"
+      defaultValue={defaultValue}
+      options={(["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] as const).map((role) => ({ value: role, label: ROLE_LABEL[role] }))}
+    />
   );
 }
 

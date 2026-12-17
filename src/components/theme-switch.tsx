@@ -3,46 +3,42 @@
 import { useEffect, useState } from "react";
 
 const STORAGE_KEY = "kodi-theme";
-const THEMES = [
-  { id: "system", label: "System" },
-  { id: "light", label: "Light" },
-  { id: "dark", label: "Dark" },
-] as const;
 
-type Theme = (typeof THEMES)[number]["id"];
-
-function applyTheme(theme: Theme) {
-  if (theme === "system") delete document.documentElement.dataset.theme;
-  else document.documentElement.dataset.theme = theme;
+function applyTheme(theme: "light" | "dark") {
+  document.documentElement.dataset.theme = theme;
 }
 
 export function ThemeSwitch() {
-  const [theme, setTheme] = useState<Theme>("system");
+  const [dark, setDark] = useState(false);
 
   useEffect(() => {
     const saved = localStorage.getItem(STORAGE_KEY);
-    if (saved === "light" || saved === "dark" || saved === "system") setTheme(saved);
+    const systemDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    setDark(saved === "dark" || (saved !== "light" && systemDark));
   }, []);
 
-  function choose(next: Theme) {
-    setTheme(next);
-    applyTheme(next);
-    localStorage.setItem(STORAGE_KEY, next);
+  function toggle() {
+    const next = !dark;
+    setDark(next);
+    const theme = next ? "dark" : "light";
+    applyTheme(theme);
+    localStorage.setItem(STORAGE_KEY, theme);
   }
 
   return (
-    <div role="group" aria-label="Theme" className="grid grid-cols-3 gap-0.5 rounded-md bg-white/10 p-0.5">
-      {THEMES.map((option) => (
-        <button
-          key={option.id}
-          type="button"
-          aria-pressed={theme === option.id}
-          onClick={() => choose(option.id)}
-          className={`rounded px-1 py-1 text-xs ${theme === option.id ? "bg-white text-[#071018]" : "text-white/70 hover:text-white"}`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={dark}
+      onClick={toggle}
+      className="flex w-full touch-manipulation items-center justify-between gap-3 rounded-md px-3 py-3 text-left text-sm text-white/75 hover:bg-white/5 hover:text-white md:px-1 md:py-2"
+    >
+      <span>Dark mode</span>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full ${dark ? "bg-[#f97316]" : "bg-white/25"}`}>
+        <span
+          className={`absolute top-0.5 left-0.5 size-5 rounded-full bg-white transition-transform ${dark ? "translate-x-5" : "translate-x-0"}`}
+        />
+      </span>
+    </button>
   );
 }
