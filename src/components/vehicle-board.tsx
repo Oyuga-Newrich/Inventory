@@ -123,7 +123,7 @@ export function VehicleBoard({
           <p className="mt-1 max-w-2xl text-sm text-ink-soft">
             {isTechnician
               ? "Equipment stays on your car until it is installed, used for maintenance, or tested. Your sign-in ends at the end of the day."
-              : "Equipment stays on a vehicle until it is installed, used for maintenance, or tested. Check crews in and out, and keep a log of who had each car. Every car is available again at midnight, even if the crew has not signed out."}
+              : "Equipment stays on a vehicle until it is installed, used for maintenance, or tested. Check crews in and out, and keep a log of who had each car. Signing out does not return a car. End day and return car does. Every car is available again at midnight."}
           </p>
         </div>
         {canAdd ? (

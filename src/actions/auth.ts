@@ -8,7 +8,7 @@ import { AppError } from "@/lib/errors";
 import { emailFrom, idFrom, passwordFrom, requiredText, returnPath, roleFrom } from "@/lib/form";
 import { openVehicleJob } from "@/lib/crew";
 import { recordVehicleStay, releaseVehiclesAtMidnight } from "@/lib/vehicle-log";
-import { clearSession, getCurrentUser, requireRole, setSession } from "@/lib/session";
+import { clearSession, requireRole, setSession } from "@/lib/session";
 import { redirect } from "next/navigation";
 
 export async function signup(formData: FormData) {
@@ -120,9 +120,9 @@ export async function login(formData: FormData) {
     const activeVehicleId = fresh?.activeVehicleId ?? null;
     if (user.role === "SYSTEM") next = "/system";
     if (user.role === "TECHNICIAN") {
-      const open = await openVehicleJob(user.organizationId, activeVehicleId);
-      if (open) {
-        next = "/schedule";
+      if (activeVehicleId) {
+        const open = await openVehicleJob(user.organizationId, activeVehicleId);
+        next = open ? "/schedule" : "/dashboard";
         await recordVehicleStay(prisma, {
           organizationId: user.organizationId,
           userId: user.id,
@@ -131,13 +131,6 @@ export async function login(formData: FormData) {
         });
       } else {
         next = "/vehicles";
-        await prisma.user.update({ where: { id: user.id }, data: { activeVehicleId: null } });
-        await recordVehicleStay(prisma, {
-          organizationId: user.organizationId,
-          userId: user.id,
-          userName: user.name,
-          vehicleId: null,
-        });
       }
     }
     await setSession({
@@ -157,19 +150,6 @@ export async function login(formData: FormData) {
 }
 
 export async function logout() {
-  const user = await getCurrentUser();
-  if (user?.role === "TECHNICIAN") {
-    const open = await openVehicleJob(user.organizationId, user.activeVehicleId);
-    if (!open) {
-      await prisma.user.update({ where: { id: user.userId }, data: { activeVehicleId: null } });
-      await recordVehicleStay(prisma, {
-        organizationId: user.organizationId,
-        userId: user.userId,
-        userName: user.name,
-        vehicleId: null,
-      });
-    }
-  }
   await clearSession();
   redirect("/login");
 }

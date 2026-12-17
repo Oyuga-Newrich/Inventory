@@ -111,7 +111,7 @@ export async function useUpAction(formData: FormData) {
       quantities: quantitiesFrom(formData),
       note: noteFrom(formData),
     });
-    return "Recorded as maintenance. It is not tied to a customer.";
+    return "Recorded as used. The place is saved with this movement.";
   }, returnTo === "/vehicles" ? vehicleBoardQuery(formData) : undefined);
 }
 

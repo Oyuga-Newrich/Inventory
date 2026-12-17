@@ -526,6 +526,7 @@ const PERMISSIONS: { label: string; allow: readonly TeamRole[] }[] = [
   { label: "Send a follow-up to the office before completing a job", allow: ["TECHNICIAN"] },
   { label: "Complete jobs", allow: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { label: "Record installs on a car", allow: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
+  { label: "Use equipment from the car and note where", allow: ["ADMIN", "STOREKEEPER", "TECHNICIAN"] },
   { label: "Record use from a warehouse", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Install at a hotspot from a warehouse", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Retire serial units", allow: ["ADMIN", "STOREKEEPER"] },

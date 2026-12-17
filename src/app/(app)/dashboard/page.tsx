@@ -434,6 +434,7 @@ async function TechnicianDashboard({
                 End day and return car
               </SubmitButton>
             </form>
+            <p className="text-sm text-ink-soft">Signing out leaves you in this car. End day and return car checks you out.</p>
           </>
         )}
       </div>

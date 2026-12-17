@@ -4,7 +4,7 @@ import { prisma } from "@/lib/db";
 import { requireRole } from "@/lib/session";
 
 const DESCRIPTION =
-  "Admins manage the company. NOC plans jobs and customers, can see stock, and can record use straight from a warehouse, without receiving or dispatching it. Storekeepers receive stock. Technicians sign in again each day and choose the car they are in. They see only that car, move gear to another car, and add customers with an account number. Their name is stored on those movements.";
+  "Admins manage the company. NOC plans jobs and customers, can see stock, and can record use straight from a warehouse, without receiving or dispatching it. Storekeepers receive stock. Technicians choose a car for the day. Signing out leaves them in that car until they end the day and return it. They see only that car, use equipment from it when a visit was not scheduled, and note where it was used. They can also move gear to another car and add customers with an account number. Their name is stored on those movements.";
 
 export default async function TeamPage({
   searchParams,

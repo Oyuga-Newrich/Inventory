@@ -39,6 +39,7 @@ export function VehicleActions({
   warehouseStock,
   includeHotspot,
   hideQuantity,
+  useOnly = false,
   onClose,
 }: {
   kind: Kind;
@@ -51,6 +52,7 @@ export function VehicleActions({
   warehouseStock: StockRow[];
   includeHotspot: boolean;
   hideQuantity: boolean;
+  useOnly?: boolean;
   onClose: () => void;
 }) {
   if (kind === "load") {
@@ -64,7 +66,7 @@ export function VehicleActions({
   const options = equipmentOptions(vehicle, kind === "move");
   return (
     <Dialog
-      title={kind === "use" ? "Record what this equipment is for" : kind === "move" ? "Move to another vehicle" : "Return unused stock"}
+      title={kind === "use" ? (useOnly ? "Use equipment" : "Record what this equipment is for") : kind === "move" ? "Move to another vehicle" : "Return unused stock"}
       onClose={onClose}
     >
       <p className="mb-3 text-sm text-ink-soft">
@@ -81,6 +83,7 @@ export function VehicleActions({
           hotspots={hotspots}
           includeHotspot={includeHotspot}
           hideQuantity={hideQuantity}
+          useOnly={useOnly}
           onClose={onClose}
         />
       ) : kind === "move" ? (
@@ -100,6 +103,7 @@ function UseForm({
   hotspots,
   includeHotspot,
   hideQuantity,
+  useOnly,
   onClose,
 }: {
   vehicleId: string;
@@ -109,10 +113,11 @@ function UseForm({
   hotspots: { id: string; label: string }[];
   includeHotspot: boolean;
   hideQuantity: boolean;
+  useOnly: boolean;
   onClose: () => void;
 }) {
   const jobs = includeHotspot ? JOBS : JOBS.filter((job) => job.id !== "hotspot");
-  const [job, setJob] = useState<Job>("install");
+  const [job, setJob] = useState<Job>(useOnly ? "use" : "install");
   const [productId, setProductId] = useState(options.some((option) => option.productId === initialProductId) ? initialProductId : options[0]!.productId);
   const option = options.find((item) => item.productId === productId) ?? options[0]!;
   const [picked, setPicked] = useState<string[]>([]);
@@ -137,9 +142,13 @@ function UseForm({
       ) : (
         <EquipmentUnits option={option} picked={picked} onPicked={setPicked} qty={qty} onQty={setQty} />
       )}
-      <Field label="Job">
-        <ChoiceField label="Job" value={job} onChange={(next) => setJob(next as Job)} options={jobs.map((item) => ({ value: item.id, label: item.label }))} />
-      </Field>
+      {useOnly ? (
+        <p className="text-sm text-ink-soft">For a visit that was not scheduled, write where this equipment was used.</p>
+      ) : (
+        <Field label="Job">
+          <ChoiceField label="Job" value={job} onChange={(next) => setJob(next as Job)} options={jobs.map((item) => ({ value: item.id, label: item.label }))} />
+        </Field>
+      )}
       {job === "install" ? (
         sites.length === 0 ? (
           <p className="text-sm text-ink-soft">Add a customer and site before an installation.</p>
@@ -163,11 +172,11 @@ function UseForm({
           </Field>
         )
       ) : null}
-      <Field label="Note">
-        <input name="note" required={job === "use"} className={inputClass} placeholder={job === "use" ? "Why the maintenance was done, or where" : "What was installed"} />
+      <Field label={job === "use" ? "Where it was used" : "Note"}>
+        <input name="note" required={job === "use"} className={inputClass} placeholder={job === "use" ? "Place this was used" : "What was installed"} />
       </Field>
       <Actions onClose={onClose} disabled={!ready || blocked || (job === "install" && sites.length === 0) || (job === "hotspot" && hotspots.length === 0)}>
-        {job === "test" ? "Take for testing" : job === "hotspot" ? "Install at hotspot" : job === "use" ? "Record maintenance" : "Record installation"}
+        {job === "test" ? "Take for testing" : job === "hotspot" ? "Install at hotspot" : job === "use" ? (useOnly ? "Use equipment" : "Record maintenance") : "Record installation"}
       </Actions>
     </form>
   );

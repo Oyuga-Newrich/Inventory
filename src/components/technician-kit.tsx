@@ -21,11 +21,12 @@ export function TechnicianKit({
   warehouses: { id: string; name: string }[];
 }) {
   const [returning, setReturning] = useState(false);
+  const [using, setUsing] = useState(false);
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
       <p className="mt-1 text-sm text-ink-soft">
-        On {vehicle.name} · {vehicle.plate}
+        On {vehicle.name} · {vehicle.plate}. For a visit that was not scheduled, use the equipment and write where it was used.
       </p>
       <section className="mt-4 rounded-xl border border-line bg-card p-4">
         {lines.length === 0 ? (
@@ -42,13 +43,32 @@ export function TechnicianKit({
         )}
       </section>
       <div className="mt-4 grid gap-3">
-        <a href="/vehicles?take=1" className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
+        <button type="button" onClick={() => { setReturning(false); setUsing(true); }} className="min-h-11 rounded-md bg-pine px-4 text-sm font-medium text-white">
+          Use equipment
+        </button>
+        <a href="/vehicles?take=1" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-medium">
           Take equipment from a warehouse
         </a>
-        <button type="button" onClick={() => setReturning(true)} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium">
+        <button type="button" onClick={() => { setUsing(false); setReturning(true); }} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium">
           Return unused stock
         </button>
       </div>
+      {using ? (
+        <VehicleActions
+          kind="use"
+          productId=""
+          vehicle={vehicle}
+          others={[]}
+          sites={[]}
+          hotspots={[]}
+          warehouses={warehouses}
+          warehouseStock={[]}
+          includeHotspot={false}
+          hideQuantity={false}
+          useOnly
+          onClose={() => setUsing(false)}
+        />
+      ) : null}
       {returning ? (
         <VehicleActions
           kind="return"
