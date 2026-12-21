@@ -5,7 +5,7 @@ import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { customerListQuery, hotspotListQuery, idFrom, noteFrom, optionalText, requiredText, returnPath, scheduleListQuery, serialIdsFrom } from "@/lib/form";
-import { dayFromKey, dayKeyFromDate, isInvoiceJob, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, todayKey, weekStartKey } from "@/lib/jobs";
+import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, isInvoiceJob, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, todayKey, weekStartKey } from "@/lib/jobs";
 import { isMatchable } from "@/lib/maps";
 import { openVehicleJob } from "@/lib/crew";
 import { consumeJobQuantity, releaseJobQuantities, restoreJobQuantity, useFromWarehouse, useUpStock } from "@/lib/stock";
@@ -27,7 +27,7 @@ export async function createJob(formData: FormData) {
   await runAction(
     returnTo,
     async () => {
-      const title = requiredText(formData, "title", "Title", 80);
+      const title = requiredText(formData, "title", "Title", JOB_TITLE_MAX);
       const kind = kindFrom(formData);
       const priority = priorityFrom(formData);
       const startMinute = minuteFrom(formData);
@@ -77,8 +77,8 @@ export async function createOfficeFollowUp(formData: FormData) {
       throw new AppError("Choose what the office should do");
     }
     const source = job.title.trim() || "this job";
-    const custom = purpose === "other" ? requiredText(formData, "title", "Title", 80) : "";
-    const title = (purpose === "invoice" ? `Invoice · ${source}` : purpose === "visit" ? `Return visit · ${source}` : custom).slice(0, 80);
+    const custom = purpose === "other" ? requiredText(formData, "title", "Title", JOB_TITLE_MAX) : "";
+    const title = (purpose === "invoice" ? `Invoice · ${source}` : purpose === "visit" ? `Return visit · ${source}` : custom).slice(0, JOB_TITLE_MAX + 20);
     const entered = noteFrom(formData);
     const invoiceAmount = purpose === "invoice" ? invoiceAmountFrom(formData) : 0;
     const items = await itemsInCompany(user.organizationId, formData);
@@ -119,7 +119,7 @@ export async function updateJob(formData: FormData) {
     async () => {
       const job = await openJob(user.organizationId, idFrom(formData, "jobId", "Job"));
       if (job.status === "DONE" || job.status === "CANCELLED") throw new AppError("That job is already closed");
-      const title = requiredText(formData, "title", "Title", 80);
+      const title = requiredText(formData, "title", "Title", JOB_TITLE_MAX);
       const kind = kindFrom(formData);
       const priority = priorityFrom(formData);
       const startMinute = minuteFrom(formData);

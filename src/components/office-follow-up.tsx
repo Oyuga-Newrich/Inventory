@@ -4,6 +4,7 @@ import { useState } from "react";
 import { createOfficeFollowUp } from "@/actions/jobs";
 import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
+import { TitleInput } from "@/components/title-input";
 import { Field, inputClass } from "@/components/ui";
 
 type Product = { id: string; name: string };
@@ -55,7 +56,7 @@ export function OfficeFollowUp({
       </Field>
       {purpose === "other" ? (
         <Field label="Title">
-          <input name="title" required maxLength={80} placeholder="What the office should handle" className={inputClass} />
+          <TitleInput placeholder="What the office should handle" className={inputClass} />
         </Field>
       ) : null}
       {purpose === "invoice" ? (

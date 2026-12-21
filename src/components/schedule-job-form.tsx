@@ -3,6 +3,7 @@
 import { createJob } from "@/actions/jobs";
 import { ChoiceField } from "@/components/choice-field";
 import { SubmitButton } from "@/components/submit-button";
+import { TitleInput } from "@/components/title-input";
 import { Field, inputClass } from "@/components/ui";
 import { JOB_KINDS } from "@/lib/jobs";
 import { JOB_KIND_LABEL } from "@/lib/labels";
@@ -24,7 +25,7 @@ export function ScheduleJobForm({
     <form action={createJob} className="mt-3 grid gap-3">
       {hidden}
       <Field label="Title">
-        <input name="title" required className={inputClass} placeholder="What needs doing" />
+        <TitleInput placeholder="What needs doing" className={inputClass} />
       </Field>
       <div className="grid grid-cols-2 gap-3">
         <Field label="Type">

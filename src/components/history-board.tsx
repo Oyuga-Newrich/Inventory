@@ -170,7 +170,7 @@ export function JobHistory({ jobs, empty = "No closed jobs yet." }: { jobs: Hist
               {group.rows.map((job) => (
                 <li key={job.id}>
                   <button type="button" onClick={() => setOpen(job)} className="w-full rounded-lg border border-line px-3 py-3 text-left text-sm hover:bg-paper">
-                    <p className="truncate font-medium">{job.title}</p>
+                    <p className="break-words font-medium">{job.title}</p>
                     <p className="mt-1 truncate text-ink-soft">
                       {job.kind} · {job.status} · {job.account}
                     </p>
@@ -200,7 +200,7 @@ export function JobHistory({ jobs, empty = "No closed jobs yet." }: { jobs: Hist
             {group.rows.map((job) => (
               <tr key={job.id} className="cursor-pointer border-t border-line hover:bg-paper" onClick={() => setOpen(job)}>
                 <td className="py-2 whitespace-nowrap">{job.when}</td>
-                <td className="max-w-[18rem] truncate py-2">{job.title}</td>
+                <td className="max-w-[18rem] break-words py-2">{job.title}</td>
                 <td className="py-2 font-mono whitespace-nowrap">{job.account}</td>
                 <td className="py-2 whitespace-nowrap">{job.status}</td>
                 <td className="py-2 whitespace-nowrap">{job.by}</td>

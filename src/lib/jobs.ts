@@ -6,6 +6,8 @@ import { workDayKey } from "@/lib/workday";
 export const JOB_KINDS = ["INSTALLATION", "SUPPORT", "SURVEY", "PICKUP", "OUTAGE", "OTHER"] as const;
 export const JOB_PRIORITIES = ["URGENT", "HIGH", "NORMAL", "LOW"] as const;
 export const JOB_STATUSES = ["SCHEDULED", "ON_SITE", "DONE", "CANCELLED"] as const;
+/** The title carries the explanation of the work, so it can run longer than a short label. */
+export const JOB_TITLE_MAX = 300;
 
 export function todayKey() {
   return workDayKey();

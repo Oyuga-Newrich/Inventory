@@ -10,6 +10,7 @@ import { completeJob, updateJob } from "@/actions/jobs";
 import { CallCustomer, callPhone } from "@/components/call-customer";
 import { JobMark, attentionClass } from "@/components/job-mark";
 import { SubmitButton } from "@/components/submit-button";
+import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
 import { dayFromKey, formatInvoiceAmount, formatMinute, isInvoiceJob } from "@/lib/jobs";
 import { JOB_KIND_LABEL, JOB_PRIORITY_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
@@ -255,7 +256,7 @@ function JobDialog({
         className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="break-words text-base font-semibold">{title}</h2>
         <div className="mt-4 grid gap-3 text-sm">
           <p className="flex flex-wrap items-center gap-2 text-ink-soft">
             <JobMark title={job.title} priority={job.priority} status={job.status} />
@@ -431,7 +432,7 @@ function EditJobDialog({
           <input type="hidden" name="returnTo" value="/dashboard" />
           <input type="hidden" name="jobId" value={job.id} />
           <Field label="Title">
-            <input name="title" required defaultValue={job.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
+            <TitleInput defaultValue={job.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Type">

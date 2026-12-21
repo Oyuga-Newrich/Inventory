@@ -144,7 +144,7 @@ export function TechnicianDay({
                   <span className={`size-2 shrink-0 rounded-full ${PRIORITY_DOT[task.priority]}`} />
                   <span className="w-12 shrink-0 text-sm text-ink-soft">{task.time}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate font-medium">{task.title}</span>
+                    <span className="block break-words font-medium">{task.title}</span>
                     <span className="block truncate text-sm text-ink-soft">
                       {task.customer || "No customer"}
                       {task.contact ? ` · ${task.contact}` : ""}

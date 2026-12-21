@@ -10,6 +10,7 @@ import { CallCustomer, callPhone } from "@/components/call-customer";
 import { JobMark, attentionClass } from "@/components/job-mark";
 import { completeJob, createJob, progressJob, updateJob } from "@/actions/jobs";
 import { SubmitButton } from "@/components/submit-button";
+import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
 import { dayFromKey, formatInvoiceAmount, formatMinute, isInvoiceJob, shiftDayKey } from "@/lib/jobs";
 import { JOB_KIND_LABEL, JOB_PRIORITY_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
@@ -446,7 +447,7 @@ export function JobsBoard({
             <Keep week={week} who={who} view={view} show={filter} q={q} />
             {draft !== "new" ? <input type="hidden" name="jobId" value={draft.id} /> : null}
             <Field label="Title">
-              <input name="title" required defaultValue={draft === "new" ? "" : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
+              <TitleInput defaultValue={draft === "new" ? "" : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
               <Field label="Type">
@@ -959,7 +960,7 @@ function Dialog({ title, onClose, children }: { title: string; onClose: () => vo
         className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <h2 className="text-base font-semibold">{title}</h2>
+        <h2 className="break-words text-base font-semibold">{title}</h2>
         <div className="mt-4">{children}</div>
       </div>
     </div>
