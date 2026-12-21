@@ -603,18 +603,25 @@ export async function retrieveToVehicle(input: {
   vehicleId: string;
   serialIds: string[];
   note: string;
+  allowRetired?: boolean;
 }) {
   await prisma.$transaction(async (tx) => {
     const vehicle = await vehicleInCompany(tx, input.organizationId, input.vehicleId);
     const units = await serialsInCompany(tx, input.organizationId, input.serialIds);
+    if (units.some((unit) => unit.status === "RETIRED") && !input.note.trim()) {
+      throw new AppError("Note which unit was used, or why this one is coming back");
+    }
     for (const unit of units) {
-      const fromUsed = unit.status === "INSTALLED";
+      const fromUsed = unit.status === "INSTALLED" || (input.allowRetired && unit.status === "RETIRED");
       const fromHotspot = unit.status === "HOTSPOT" && unit.hotspotId;
       if (!fromUsed && !fromHotspot) {
         throw new AppError(`${unit.serialNumber} is not out as a used unit or at a hotspot`);
       }
       const siteId = unit.siteId;
       const hotspotId = unit.hotspotId;
+      if (input.allowRetired) {
+        await tx.jobEquipment.deleteMany({ where: { organizationId: input.organizationId, serialUnitId: unit.id } });
+      }
       await tx.serialUnit.update({
         where: { id: unit.id },
         data: { status: "ON_VEHICLE", siteId: null, hotspotId: null, warehouseId: null, vehicleId: vehicle.id },
@@ -744,6 +751,7 @@ export async function returnInstalled(input: {
   warehouseId: string;
   serialIds: string[];
   note: string;
+  allowRetired?: boolean;
 }) {
   if (input.serialIds.length === 0) throw new AppError("Select an installed unit to return");
 
@@ -755,11 +763,18 @@ export async function returnInstalled(input: {
     if (units.length !== input.serialIds.length) {
       throw new AppError("One of those serial numbers is not in your company");
     }
+    if (units.some((unit) => unit.status === "RETIRED") && !input.note.trim()) {
+      throw new AppError("Note which unit was used, or why this one is coming back");
+    }
     for (const unit of units) {
-      if (unit.status !== "INSTALLED") {
+      const used = unit.status === "INSTALLED" || (input.allowRetired && unit.status === "RETIRED");
+      if (!used) {
         throw new AppError(`${unit.serialNumber} is not a used unit`);
       }
       const siteId = unit.siteId;
+      if (input.allowRetired) {
+        await tx.jobEquipment.deleteMany({ where: { organizationId: input.organizationId, serialUnitId: unit.id } });
+      }
       await tx.serialUnit.update({
         where: { id: unit.id },
         data: { status: "IN_STOCK", siteId: null, vehicleId: null, warehouseId: input.warehouseId, hotspotId: null },
@@ -1099,6 +1114,119 @@ export async function retireSerial(input: {
         note: input.note,
       },
     });
+  });
+}
+
+export async function correctUsedNote(input: { organizationId: string; serialId: string; note: string }) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Note where this was used, or which unit was used");
+  const unit = await prisma.serialUnit.findFirst({
+    where: { id: input.serialId, organizationId: input.organizationId, status: { in: ["INSTALLED", "RETIRED"] } },
+  });
+  if (!unit) throw new AppError("That unit is not on the used list");
+  const movement = await prisma.movement.findFirst({
+    where: { organizationId: input.organizationId, serialUnitId: unit.id },
+    orderBy: { createdAt: "desc" },
+  });
+  if (!movement) throw new AppError("That unit has no note to correct");
+  await prisma.movement.update({ where: { id: movement.id }, data: { note } });
+  return unit.serialNumber;
+}
+
+export async function correctUsedQuantityNote(input: { organizationId: string; movementId: string; note: string }) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Note where this was used");
+  const movement = await prisma.movement.findFirst({
+    where: {
+      id: input.movementId,
+      organizationId: input.organizationId,
+      type: "USE",
+      serialUnitId: null,
+      toHolderType: null,
+    },
+  });
+  if (!movement) throw new AppError("That used quantity is no longer on the list");
+  await prisma.movement.update({ where: { id: movement.id }, data: { note } });
+}
+
+export async function restoreUsedQuantity(input: {
+  organizationId: string;
+  actorId: string;
+  movementId: string;
+  note: string;
+}) {
+  const note = input.note.trim();
+  if (!note) throw new AppError("Note which quantity was actually used");
+  await prisma.$transaction(async (tx) => {
+    const movement = await tx.movement.findFirst({
+      where: {
+        id: input.movementId,
+        organizationId: input.organizationId,
+        type: "USE",
+        serialUnitId: null,
+        toHolderType: null,
+      },
+      include: { product: true },
+    });
+    if (!movement) throw new AppError("That used quantity is no longer on the list");
+
+    let holderType = movement.fromHolderType === "VEHICLE" || movement.fromHolderType === "WAREHOUSE" ? movement.fromHolderType : null;
+    let holderId = movement.fromHolderId;
+    if (holderType === "WAREHOUSE" && holderId) {
+      const warehouse = await tx.warehouse.findFirst({ where: { id: holderId, organizationId: input.organizationId } });
+      if (!warehouse) holderType = null;
+    } else if (holderType === "VEHICLE" && holderId) {
+      const vehicle = await tx.vehicle.findFirst({ where: { id: holderId, organizationId: input.organizationId } });
+      if (!vehicle) holderType = null;
+    } else {
+      holderType = null;
+    }
+    if (!holderType || !holderId) {
+      const warehouse = await tx.warehouse.findFirst({
+        where: { organizationId: input.organizationId },
+        orderBy: { name: "asc" },
+      });
+      if (!warehouse) throw new AppError("Add a warehouse before putting this quantity back");
+      holderType = "WAREHOUSE";
+      holderId = warehouse.id;
+    }
+
+    await changeBalance(tx, {
+      organizationId: input.organizationId,
+      productId: movement.productId,
+      holderType,
+      holderId,
+      delta: movement.quantity,
+    });
+    await tx.movement.create({
+      data: {
+        organizationId: input.organizationId,
+        type: "RETURN",
+        productId: movement.productId,
+        quantity: movement.quantity,
+        toHolderType: holderType,
+        toHolderId: holderId,
+        actorId: input.actorId,
+        jobId: movement.jobId,
+        note,
+      },
+    });
+    await tx.movement.update({
+      where: { id: movement.id },
+      data: { toHolderType: holderType, toHolderId: holderId },
+    });
+    if (movement.jobId) {
+      const line = await tx.jobEquipment.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          jobId: movement.jobId,
+          productId: movement.productId,
+          serialUnitId: null,
+          quantity: movement.quantity,
+        },
+      });
+      if (line) await tx.jobEquipment.delete({ where: { id: line.id } });
+    }
   });
 }
 

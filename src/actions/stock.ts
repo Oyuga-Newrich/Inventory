@@ -20,6 +20,8 @@ import {
 import { requireRole, type CurrentUser } from "@/lib/session";
 import {
   adjustStock,
+  correctUsedNote,
+  correctUsedQuantityNote,
   finishTesting,
   installHotspot,
   installHotspotFromWarehouse,
@@ -33,6 +35,7 @@ import {
   retireSerial,
   retrieveToVehicle,
   returnFromVehicle,
+  restoreUsedQuantity,
   returnInstalled,
   takeForTesting,
   transferStock,
@@ -270,6 +273,7 @@ export async function retrieveAction(formData: FormData) {
         vehicleId,
         serialIds: serialIdsFrom(formData),
         note: noteFrom(formData),
+        allowRetired: user.role === "ADMIN",
       });
       return "Retrieved onto the car. Return it to the warehouse when it is back at the store.";
     },
@@ -356,6 +360,7 @@ export async function returnInstalledAction(formData: FormData) {
         warehouseId: idFrom(formData, "warehouseId", "Warehouse"),
         serialIds,
         note: noteFrom(formData),
+        allowRetired: user.role === "ADMIN",
       });
       return serialIds.length === 1
         ? "Installed unit returned to the warehouse"
@@ -435,4 +440,56 @@ export async function retireAction(formData: FormData) {
     }
     return serialIds.length === 1 ? "Unit retired" : `${serialIds.length} units retired`;
   }, query);
+}
+
+export async function correctUsedNoteAction(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/installed");
+  await runAction(
+    returnTo,
+    async () => {
+      const serial = await correctUsedNote({
+        organizationId: user.organizationId,
+        serialId: idFrom(formData, "serialId", "Unit"),
+        note: noteFrom(formData),
+      });
+      return `Note saved for ${serial}`;
+    },
+    installedListQuery(formData),
+  );
+}
+
+export async function correctUsedQuantityNoteAction(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/installed");
+  await runAction(
+    returnTo,
+    async () => {
+      await correctUsedQuantityNote({
+        organizationId: user.organizationId,
+        movementId: idFrom(formData, "movementId", "Used quantity"),
+        note: noteFrom(formData),
+      });
+      return "Note saved";
+    },
+    installedListQuery(formData),
+  );
+}
+
+export async function restoreUsedQuantityAction(formData: FormData) {
+  const user = await requireRole(["ADMIN"]);
+  const returnTo = returnPath(formData, "/installed");
+  await runAction(
+    returnTo,
+    async () => {
+      await restoreUsedQuantity({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        movementId: idFrom(formData, "movementId", "Used quantity"),
+        note: noteFrom(formData),
+      });
+      return "Quantity put back. The note says what was actually used.";
+    },
+    installedListQuery(formData),
+  );
 }

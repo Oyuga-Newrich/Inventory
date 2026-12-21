@@ -572,6 +572,7 @@ const PERMISSIONS: { label: string; allow: readonly TeamRole[] }[] = [
   { label: "Add a hotspot", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Install at a hotspot from a warehouse", allow: ["ADMIN", "NOC", "STOREKEEPER"] },
   { label: "Retire serial units", allow: ["ADMIN", "STOREKEEPER"] },
+  { label: "Correct a wrong used or retired entry", allow: ["ADMIN"] },
   { label: "Delete warehouses", allow: ["ADMIN"] },
   { label: "Add and manage team", allow: ["ADMIN"] },
   { label: "Company settings", allow: ["ADMIN"] },

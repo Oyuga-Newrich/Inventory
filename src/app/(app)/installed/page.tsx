@@ -1,6 +1,14 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { retireAction, retrieveAction, returnInstalledAction, upgradeAction } from "@/actions/stock";
+import {
+  correctUsedNoteAction,
+  correctUsedQuantityNoteAction,
+  restoreUsedQuantityAction,
+  retireAction,
+  retrieveAction,
+  returnInstalledAction,
+  upgradeAction,
+} from "@/actions/stock";
 import { TechnicianInstalls } from "@/components/technician-installs";
 import { WarehouseUseForm } from "@/components/warehouse-use-form";
 import { ChoiceField } from "@/components/choice-field";
@@ -37,6 +45,7 @@ export default async function InstalledPage({
   const where = installedWhere(organizationId, filters);
   const canRetire = user.role === "ADMIN" || user.role === "STOREKEEPER";
   const canRecordDirect = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER";
+  const canCorrect = user.role === "ADMIN";
   const isTechnician = user.role === "TECHNICIAN";
   const viewOnly = user.role === "NOC";
 
@@ -120,7 +129,7 @@ export default async function InstalledPage({
     <div>
       <PageHeader
         title="Used units"
-        description="Units at a customer, units used with a reason or a place and no customer, and retired units. Retired units stay here so they can be counted with what was used."
+        description="Units at a customer, units used with a reason or a place and no customer, and retired units. Retired units stay here so they can be counted with what was used. An admin can correct a wrong entry, bring the equipment back, and note which one was used."
       />
       <Flash error={params.error} ok={params.ok} />
       {canRecordDirect ? (
@@ -210,9 +219,19 @@ export default async function InstalledPage({
                       ? `${selected.site.customer.name} — ${selected.site.name}`
                       : `No customer. ${selected.movements[0]?.note || "No reason recorded"}`}
                 </p>
-                {selected.status === "RETIRED" ? (
+                {selected.status === "RETIRED" && !canCorrect ? (
                   <p className="mt-4 text-sm text-ink-soft">Retired units stay on this list so they can be counted with used equipment.</p>
-                ) : viewOnly ? null : (
+                ) : null}
+                {canCorrect ? (
+                  <CorrectUsed
+                    serialId={selected.id}
+                    note={selected.movements[0]?.note ?? ""}
+                    filters={view}
+                    warehouses={warehouses.map((warehouse) => ({ id: warehouse.id, name: warehouse.name }))}
+                    vehicles={vehicles.map((vehicle) => ({ id: vehicle.id, name: vehicle.name, plate: vehicle.plate }))}
+                  />
+                ) : null}
+                {selected.status === "RETIRED" || viewOnly ? null : (
                   <>
                     {selected.site ? (
                     <form action={upgradeAction} className="mt-4 grid gap-3 border-t border-line pt-4">
@@ -282,7 +301,7 @@ export default async function InstalledPage({
             ) : (
               <form action={viewOnly ? undefined : isTechnician ? retrieveAction : returnInstalledAction} className="grid gap-4">
                 <KeepFilters filters={{ ...view, id: "" }} />
-                {viewOnly || units.every((unit) => unit.status === "RETIRED") ? null : isTechnician ? (
+                {viewOnly || (units.every((unit) => unit.status === "RETIRED") && !canCorrect) ? null : isTechnician ? (
                   <div className="grid gap-3 border-b border-line pb-4 md:grid-cols-[1fr_auto] md:items-end">
                     <Field label="Note">
                       <input name="note" className={inputClass} placeholder="Retrieved from the site" />
@@ -314,7 +333,11 @@ export default async function InstalledPage({
                       ) : null}
                     </div>
                     <Field label="Note">
-                      <input name="note" className={inputClass} />
+                      <input
+                        name="note"
+                        className={inputClass}
+                        placeholder={canCorrect ? "If this was a wrong entry, note which unit was used" : undefined}
+                      />
                     </Field>
                     <div className="flex flex-wrap gap-2">
                       <SubmitButton>Return to warehouse</SubmitButton>
@@ -326,7 +349,7 @@ export default async function InstalledPage({
                     </div>
                   </div>
                 )}
-                {units.some((unit) => unit.status === "INSTALLED") ? <SelectPage /> : null}
+                {units.some((unit) => unit.status === "INSTALLED" || (canCorrect && unit.status === "RETIRED")) ? <SelectPage /> : null}
                 <div className={`hidden px-3 text-xs font-medium uppercase tracking-wide text-ink-soft md:grid ${unitColumns}`}>
                   <span />
                   <span>Serial</span>
@@ -346,7 +369,7 @@ export default async function InstalledPage({
                         }`}
                       >
                         <div className="flex items-start gap-3 md:contents">
-                          {viewOnly || unit.status === "RETIRED" ? (
+                          {viewOnly || (unit.status === "RETIRED" && !canCorrect) ? (
                             <span className="hidden md:block" />
                           ) : (
                             <input type="checkbox" name="serialId" value={unit.id} aria-label={unit.serialNumber} className="mt-0.5 size-4 shrink-0 md:mt-0" />
@@ -427,12 +450,105 @@ export default async function InstalledPage({
                   <p className="mt-1 text-ink-soft">
                     {formatWhen(movement.createdAt)} · {actorLabel(movement.actor, movement.actorName)}
                   </p>
+                  {canCorrect ? (
+                    <div className="mt-3 grid gap-3 border-t border-line pt-3">
+                      <form action={correctUsedQuantityNoteAction} className="grid gap-3">
+                        <KeepFilters filters={view} />
+                        <input type="hidden" name="movementId" value={movement.id} />
+                        <Field label="Note">
+                          <input name="note" required defaultValue={movement.note} className={inputClass} placeholder="Where this was used" />
+                        </Field>
+                        <div>
+                          <SubmitButton tone="ghost">Save note</SubmitButton>
+                        </div>
+                      </form>
+                      <form action={restoreUsedQuantityAction} className="grid gap-3">
+                        <KeepFilters filters={view} />
+                        <input type="hidden" name="movementId" value={movement.id} />
+                        <Field label="Wrong entry">
+                          <input name="note" required className={inputClass} placeholder="What was actually used" />
+                        </Field>
+                        <div>
+                          <SubmitButton tone="ghost">Put quantity back</SubmitButton>
+                        </div>
+                      </form>
+                    </div>
+                  ) : null}
                 </li>
               ))}
             </ul>
           )}
         </Card>
       </div>
+    </div>
+  );
+}
+
+function CorrectUsed({
+  serialId,
+  note,
+  filters,
+  warehouses,
+  vehicles,
+}: {
+  serialId: string;
+  note: string;
+  filters: InstalledFilters;
+  warehouses: { id: string; name: string }[];
+  vehicles: { id: string; name: string; plate: string }[];
+}) {
+  return (
+    <div className="mt-4 grid gap-4 border-t border-line pt-4">
+      <form action={correctUsedNoteAction} className="grid gap-3">
+        <h3 className="text-sm font-medium">Correct the note</h3>
+        <KeepFilters filters={filters} />
+        <input type="hidden" name="serialId" value={serialId} />
+        <Field label="Where it was used">
+          <input name="note" required defaultValue={note} className={inputClass} placeholder="Where this was used, or which unit was used" />
+        </Field>
+        <div>
+          <SubmitButton tone="ghost">Save note</SubmitButton>
+        </div>
+      </form>
+      {warehouses.length === 0 ? (
+        <p className="text-sm text-ink-soft">Add a warehouse before you can bring this unit back.</p>
+      ) : (
+        <form action={returnInstalledAction} className="grid gap-3">
+          <h3 className="text-sm font-medium">Wrong entry</h3>
+          <p className="text-sm text-ink-soft">Bring this unit back if it was marked used or retired by mistake, and note which unit was used.</p>
+          <KeepFilters filters={filters} />
+          <input type="hidden" name="serialId" value={serialId} />
+          <Field label="Warehouse">
+            <ChoiceField
+              name="warehouseId"
+              label="Warehouse"
+              defaultValue={warehouses[0]?.id ?? ""}
+              options={warehouses.map((warehouse) => ({ value: warehouse.id, label: warehouse.name }))}
+            />
+          </Field>
+          {vehicles.length > 0 ? (
+            <Field label="Car, if retrieving">
+              <ChoiceField
+                name="vehicleId"
+                label="Car, if retrieving"
+                defaultValue={vehicles[0]?.id ?? ""}
+                options={vehicles.map((vehicle) => ({ value: vehicle.id, label: `${vehicle.name} · ${vehicle.plate}` }))}
+              />
+            </Field>
+          ) : null}
+          <Field label="Note">
+            <input name="note" required className={inputClass} placeholder="Which unit was used" />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <SubmitButton>Return to warehouse</SubmitButton>
+            {vehicles.length > 0 ? (
+              <SubmitButton formAction={retrieveAction} tone="ghost">
+                Retrieve to car
+              </SubmitButton>
+            ) : null}
+          </div>
+        </form>
+      )}
     </div>
   );
 }
