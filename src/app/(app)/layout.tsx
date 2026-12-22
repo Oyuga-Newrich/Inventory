@@ -15,5 +15,5 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   if (user.role === "TECHNICIAN" && !user.activeVehicleId && !choosingCar) {
     redirect("/vehicles");
   }
-  return <Shell user={user}>{children}</Shell>;
+  return <Shell user={user} wide={pathname === "/schedule"}>{children}</Shell>;
 }

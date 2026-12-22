@@ -7,6 +7,8 @@ import { CustomerSchedule } from "@/components/customer-schedule";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Flash, inputClass } from "@/components/ui";
 import { prisma } from "@/lib/db";
+import { dayKeyFromDate, formatMinute, isInvoiceJob } from "@/lib/jobs";
+import { JOB_KIND_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
 import { mapsHref, placeLabel } from "@/lib/maps";
 import { requireUser } from "@/lib/session";
 import { settingValues } from "@/lib/settings";
@@ -72,6 +74,54 @@ export default async function CustomersPage({
       },
     },
   });
+  const customerIds = customers.map((customer) => customer.id);
+  const [openJobs, detailJobs, equipment] = await Promise.all([
+    customerIds.length === 0
+      ? Promise.resolve([])
+      : prisma.job.findMany({
+          where: {
+            organizationId,
+            status: { in: ["SCHEDULED", "ON_SITE"] },
+            OR: [{ customerId: { in: customerIds } }, { site: { customerId: { in: customerIds } } }],
+          },
+          select: { customerId: true, status: true, site: { select: { customerId: true } } },
+        }),
+    selected
+      ? prisma.job.findMany({
+          where: {
+            organizationId,
+            OR: [{ customerId: selected.id }, { site: { customerId: selected.id } }],
+          },
+          include: {
+            assignee: { select: { name: true } },
+            vehicle: { select: { plate: true } },
+          },
+          orderBy: [{ scheduledOn: "desc" }, { startMinute: "desc" }],
+          take: 30,
+        })
+      : Promise.resolve([]),
+    selected
+      ? prisma.serialUnit.findMany({
+          where: { organizationId, status: "INSTALLED", site: { customerId: selected.id } },
+          include: { product: { select: { name: true } } },
+          orderBy: [{ product: { name: "asc" } }, { serialNumber: "asc" }],
+        })
+      : Promise.resolve([]),
+  ]);
+  const openByCustomer = new Map<string, "ON_SITE" | "SCHEDULED">();
+  for (const job of openJobs) {
+    const customerId = job.customerId || job.site?.customerId;
+    if (!customerId) continue;
+    if (job.status !== "ON_SITE" && job.status !== "SCHEDULED") continue;
+    if (job.status === "ON_SITE" || !openByCustomer.has(customerId)) openByCustomer.set(customerId, job.status);
+  }
+  const currentJobs = detailJobs.filter((job) => job.status === "SCHEDULED" || job.status === "ON_SITE");
+  const pastJobs = detailJobs.filter((job) => job.status === "DONE" || job.status === "CANCELLED");
+  const kindCounts = new Map<string, number>();
+  for (const job of detailJobs) {
+    const label = isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind];
+    kindCounts.set(label, (kindCounts.get(label) ?? 0) + 1);
+  }
   const start = total === 0 ? 0 : (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(page * PAGE_SIZE, total);
 
@@ -104,6 +154,7 @@ export default async function CustomersPage({
             {customers.map((customer) => {
               const open = customer.id === view.id;
               const installed = customer.sites[0]?._count.serials ?? 0;
+              const openJob = openByCustomer.get(customer.id);
               return (
                 <li key={customer.id} className={`border-t border-line px-4 py-3 ${open ? "bg-pine/10" : ""}`}>
                   <Link href={customerHref({ ...view, id: customer.id, edit: false })} className="block text-ink" aria-current={open ? "page" : undefined}>
@@ -114,6 +165,9 @@ export default async function CustomersPage({
                       <span>{customer.location || "—"}</span>
                       <span className="text-ink-soft">{installed} installed</span>
                     </span>
+                    {openJob ? (
+                      <span className="mt-1 block text-sm font-medium text-pine">{openJob === "ON_SITE" ? "Job started" : "Job booked"}</span>
+                    ) : null}
                   </Link>
                 </li>
               );
@@ -128,12 +182,14 @@ export default async function CustomersPage({
                   <th className="px-4 py-3 font-medium">Phone</th>
                   <th className="px-4 py-3 font-medium">Area</th>
                   <th className="px-4 py-3 font-medium">Installed</th>
+                  <th className="px-4 py-3 font-medium">Job</th>
                 </tr>
               </thead>
               <tbody>
                 {customers.map((customer) => {
                   const open = customer.id === view.id;
                   const installed = customer.sites[0]?._count.serials ?? 0;
+                  const openJob = openByCustomer.get(customer.id);
                   return (
                     <tr key={customer.id} className={`border-t border-line ${open ? "bg-pine/10" : ""}`}>
                       <td className="px-4 py-3">
@@ -145,6 +201,7 @@ export default async function CustomersPage({
                       <td className="whitespace-nowrap px-4 py-3">{customer.phone}</td>
                       <td className="px-4 py-3">{customer.location || "—"}</td>
                       <td className="px-4 py-3">{installed}</td>
+                      <td className="px-4 py-3">{openJob === "ON_SITE" ? "Started" : openJob === "SCHEDULED" ? "Booked" : "—"}</td>
                     </tr>
                   );
                 })}
@@ -183,7 +240,7 @@ export default async function CustomersPage({
 
       {selected ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4">
-          <div role="dialog" aria-modal="true" aria-label={selected.accountNumber} className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl">
+          <div role="dialog" aria-modal="true" aria-label={selected.accountNumber} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl">
             <div className="flex items-start justify-between gap-3">
               <h2 className="font-mono text-lg font-semibold">{selected.accountNumber}</h2>
               <span className="flex shrink-0 items-center gap-3">
@@ -287,6 +344,77 @@ export default async function CustomersPage({
                 </form>
               )
             ) : null}
+            {!view.edit ? (
+              <div className="mt-5 grid gap-4 border-t border-line pt-4">
+                <div>
+                  <h3 className="text-sm font-medium">Current job</h3>
+                  {currentJobs.length === 0 ? (
+                    <p className="mt-1 text-sm text-ink-soft">No job booked right now.</p>
+                  ) : (
+                    <ul className="mt-2 grid gap-2">
+                      {currentJobs.map((job) => (
+                        <li key={job.id} className="rounded-lg border border-line px-3 py-2 text-sm">
+                          <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
+                          <p className="mt-1 text-ink-soft">
+                            {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {job.status === "ON_SITE" ? "Started" : "Scheduled, not started"}
+                            {job.priority === "URGENT" ? " · Urgent" : ""}
+                          </p>
+                          <p className="mt-1 text-ink-soft">
+                            {job.assignee?.name || job.assigneeName || "Unassigned"}
+                            {job.vehicle?.plate ? ` · ${job.vehicle.plate}` : ""}
+                          </p>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium">Equipment at the client</h3>
+                  {equipment.length === 0 ? (
+                    <p className="mt-1 text-sm text-ink-soft">No equipment installed for this client.</p>
+                  ) : (
+                    <ul className="mt-2 grid gap-1 text-sm">
+                      {equipment.map((unit) => (
+                        <li key={unit.id}>
+                          {unit.product.name} · <span className="font-mono text-xs">{unit.serialNumber}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+                <div>
+                  <h3 className="text-sm font-medium">Job history</h3>
+                  {detailJobs.length === 0 ? (
+                    <p className="mt-1 text-sm text-ink-soft">No jobs for this client yet.</p>
+                  ) : (
+                    <>
+                      <p className="mt-1 text-sm text-ink-soft">
+                        {[...kindCounts.entries()].map(([label, count]) => `${count} ${label.toLowerCase()}`).join(" · ")}
+                      </p>
+                      {pastJobs.length === 0 ? (
+                        <p className="mt-2 text-sm text-ink-soft">No finished or cancelled jobs yet.</p>
+                      ) : (
+                        <ul className="mt-2 grid gap-2">
+                          {pastJobs.map((job) => (
+                            <li key={job.id} className="text-sm">
+                              <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
+                              <p className="text-ink-soft">
+                                {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {JOB_STATUS_LABEL[job.status]}
+                                {job.assignee?.name || job.assigneeName ? ` · ${job.assignee?.name || job.assigneeName}` : ""}
+                              </p>
+                              {job.status === "CANCELLED" && job.note ? <p className="whitespace-pre-wrap text-ink-soft">{job.note}</p> : null}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </>
+                  )}
+                </div>
+                <Link href={`/schedule?q=${encodeURIComponent(selected.accountNumber)}`} className="text-sm font-medium text-pine">
+                  Open these jobs
+                </Link>
+              </div>
+            ) : null}
             {canPlan && !view.edit ? (
               <CustomerSchedule
                 customerId={selected.id}
@@ -322,6 +450,17 @@ export default async function CustomersPage({
       ) : null}
     </div>
   );
+}
+
+function jobWhen(job: { scheduledOn: Date; startMinute: number }) {
+  const day = dayKeyFromDate(job.scheduledOn);
+  const label = new Date(`${day}T12:00:00Z`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  });
+  return `${label} ${formatMinute(job.startMinute)}`;
 }
 
 function KeepFilters({ filters }: { filters: CustomerFilters }) {

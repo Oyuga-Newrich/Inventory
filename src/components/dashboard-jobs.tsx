@@ -9,6 +9,7 @@ import { ChoiceField } from "@/components/choice-field";
 import { completeJob, updateJob } from "@/actions/jobs";
 import { CallCustomer, callPhone } from "@/components/call-customer";
 import { JobMark, attentionClass } from "@/components/job-mark";
+import { RescheduleForm } from "@/components/reschedule-form";
 import { SubmitButton } from "@/components/submit-button";
 import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
@@ -325,6 +326,15 @@ function JobDialog({
               </button>
             ) : null}
           </div>
+          {canEdit ? (
+            <RescheduleForm
+              jobId={job.id}
+              day={job.day}
+              startMinute={job.startMinute}
+              fieldClass={fieldClass}
+              returnTo="/dashboard"
+            />
+          ) : null}
         </div>
       </div>
     </div>

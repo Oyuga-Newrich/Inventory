@@ -31,7 +31,7 @@ const TECH_NAV = [
   { href: "/installed", label: "History" },
 ];
 
-export function Shell({ user, children }: { user: CurrentUser; children: React.ReactNode }) {
+export function Shell({ user, children, wide = false }: { user: CurrentUser; children: React.ReactNode; wide?: boolean }) {
   const mustChooseCar = user.role === "TECHNICIAN" && !user.activeVehicleId;
   const technicianDay = user.role === "TECHNICIAN" && Boolean(user.activeVehicleId);
   const items = user.role === "SYSTEM"
@@ -86,7 +86,7 @@ export function Shell({ user, children }: { user: CurrentUser; children: React.R
         </div>
       </aside>
       <div className="min-w-0">
-        <main className="mx-auto w-full max-w-6xl px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-8 md:py-8">
+        <main className={`w-full px-4 py-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] md:px-6 md:py-8 ${wide ? "" : "mx-auto max-w-6xl md:px-8"}`}>
           {children}
         </main>
       </div>

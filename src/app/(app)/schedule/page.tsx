@@ -50,7 +50,6 @@ export default async function SchedulePage({
     prisma.job.findMany({
       where: {
         organizationId,
-        status: { not: "CANCELLED" },
         ...(q
           ? {
               OR: [
@@ -124,6 +123,7 @@ export default async function SchedulePage({
     assigneeName: job.assignee?.name || job.assigneeName,
     vehicleId: job.vehicleId,
     invoiceAmount: job.invoiceAmount,
+    note: job.note,
     items: job.items.map((item) => ({
       id: item.id,
       productId: item.productId,

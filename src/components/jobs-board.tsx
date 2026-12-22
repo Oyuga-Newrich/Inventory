@@ -6,9 +6,9 @@ import type { JobKind, JobPriority, JobStatus, TrackingMode } from "@prisma/clie
 import { addCustomerNow } from "@/actions/catalog";
 import { AccountPick, type PickHost } from "@/components/account-pick";
 import { ChoiceField } from "@/components/choice-field";
-import { CallCustomer, callPhone } from "@/components/call-customer";
 import { JobMark, attentionClass } from "@/components/job-mark";
-import { completeJob, createJob, progressJob, updateJob } from "@/actions/jobs";
+import { JobSheet, type JobSheetMode } from "@/components/job-sheet";
+import { completeJob, createJob, updateJob } from "@/actions/jobs";
 import { SubmitButton } from "@/components/submit-button";
 import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
@@ -34,6 +34,7 @@ export type BoardJob = {
   assigneeName: string;
   vehicleId: string | null;
   invoiceAmount: number;
+  note: string;
   items: {
     id: string;
     productId: string;
@@ -49,15 +50,6 @@ export type EquipmentSources = {
   vehicles: { id: string; plate: string }[];
   balances: { productId: string; holderType: "WAREHOUSE" | "VEHICLE"; holderId: string; quantity: number }[];
   serials: { id: string; serialNumber: string; productId: string; warehouseId: string | null; vehicleId: string | null }[];
-};
-
-const ACCENT: Record<JobKind, string> = {
-  INSTALLATION: "border-l-pine",
-  SUPPORT: "border-l-amber",
-  SURVEY: "border-l-emerald-500",
-  PICKUP: "border-l-kodi-orange",
-  OUTAGE: "border-l-danger",
-  OTHER: "border-l-ink-soft",
 };
 
 const KINDS = ["INSTALLATION", "SUPPORT", "SURVEY", "PICKUP", "OUTAGE", "OTHER"] as const;
@@ -79,6 +71,7 @@ const JOB_FILTERS = [
   { value: "ON_SITE", label: "In progress" },
   { value: "SCHEDULED", label: "Scheduled" },
   { value: "DONE", label: "Done" },
+  { value: "CANCELLED", label: "Cancelled" },
   ...KINDS.map((kind) => ({ value: kind, label: JOB_KIND_LABEL[kind] })),
 ];
 
@@ -115,6 +108,7 @@ export function JobsBoard({
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<BoardJob | null>(null);
+  const [sheet, setSheet] = useState<JobSheetMode>("details");
   const [draft, setDraft] = useState<BoardJob | "new" | null>(null);
   const [rows, setRows] = useState<{ key: string; productId: string; quantity: string }[]>([]);
   const [customerOptions, setCustomerOptions] = useState(customers);
@@ -175,8 +169,13 @@ export function JobsBoard({
     });
   }
 
+  function showJob(job: BoardJob) {
+    setSheet("details");
+    setDraft(null);
+    setOpen(job);
+  }
+
   function openEdit(job: BoardJob) {
-    setOpen(null);
     setCustomerId(job.customerId ?? "");
     setHotspotId(job.hotspotId ?? "");
     setContactPhone(job.contactPhone);
@@ -184,6 +183,7 @@ export function JobsBoard({
     resetCustomerForm();
     setRows(job.items.map((item) => ({ key: item.id, productId: item.productId, quantity: String(item.quantity) })));
     setDraft(job);
+    setSheet("edit");
   }
 
   async function saveCustomer() {
@@ -324,19 +324,21 @@ export function JobsBoard({
 
       {layout === "week" ? (
         <div>
-          <div className="flex flex-col gap-2 md:flex-row">
-            {days.map((day) => (
-              <section key={day} className={`flex min-w-0 flex-col rounded-lg border p-2 md:min-h-72 md:flex-1 ${day === today ? "border-pine" : "border-line"}`}>
-                <h2 className={`px-1 text-sm ${day === today ? "font-medium text-pine" : "text-ink-soft"}`}>{weekdayLabel(day)}</h2>
-                <div className="mt-2 flex min-w-0 flex-col gap-2">
-                  {visible
-                    .filter((job) => job.day === day)
-                    .map((job) => (
-                      <JobCard key={job.id} job={job} onOpen={() => setOpen(job)} />
-                    ))}
-                </div>
-              </section>
-            ))}
+          <div className="md:overflow-x-auto">
+            <div className="grid grid-cols-1 gap-2 md:min-w-[68rem] md:grid-cols-7 xl:min-w-0">
+              {days.map((day) => (
+                <section key={day} className={`flex min-w-0 flex-col overflow-hidden rounded-lg border p-2 md:min-h-72 ${day === today ? "border-pine bg-pine/10" : "border-line bg-card"}`}>
+                  <h2 className={`px-1 text-sm ${day === today ? "font-medium text-pine" : "text-ink-soft"}`}>{weekdayLabel(day)}</h2>
+                  <div className="mt-2 flex min-w-0 flex-col gap-2">
+                    {visible
+                      .filter((job) => job.day === day)
+                      .map((job) => (
+                        <JobCard key={job.id} job={job} onOpen={() => showJob(job)} />
+                      ))}
+                  </div>
+                </section>
+              ))}
+            </div>
           </div>
         </div>
       ) : (
@@ -347,12 +349,12 @@ export function JobsBoard({
             ) : (
               listed.map((job) => (
                 <li key={job.id} className="border-t border-line first:border-t-0">
-                  <button type="button" onClick={() => setOpen(job)} className={`flex w-full items-start justify-between gap-3 border-l-4 px-4 py-3 text-left ${attentionClass(job) || "border-l-transparent"}`}>
+                  <button type="button" onClick={() => showJob(job)} className={`flex w-full items-start justify-between gap-3 border-l-4 px-4 py-3 text-left ${attentionClass(job) || "border-l-transparent"}`}>
                     <span className="min-w-0">
                       <span className="block text-xs text-ink-soft">
                         {whenLabel(job.day)} {formatMinute(job.startMinute)}
                       </span>
-                      <span className="mt-0.5 flex flex-wrap items-center gap-2 break-words font-medium">
+                      <span className="mt-0.5 flex flex-wrap items-center gap-2 break-words font-medium [overflow-wrap:anywhere]">
                         <JobMark title={job.title} priority={job.priority} status={job.status} />
                         {job.invoiceAmount > 0 ? <span className="font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
                         {job.title || JOB_KIND_LABEL[job.kind]}
@@ -388,11 +390,11 @@ export function JobsBoard({
                   <tr
                     key={job.id}
                     className="cursor-pointer border-t border-line hover:bg-card"
-                    onClick={() => setOpen(job)}
+                    onClick={() => showJob(job)}
                     onKeyDown={(event) => {
                       if (event.key === "Enter" || event.key === " ") {
                         event.preventDefault();
-                        setOpen(job);
+                        showJob(job);
                       }
                     }}
                     tabIndex={0}
@@ -400,8 +402,8 @@ export function JobsBoard({
                     <td className="whitespace-nowrap px-4 py-3 text-ink-soft">
                       {whenLabel(job.day)} {formatMinute(job.startMinute)}
                     </td>
-                    <td className={`border-l-4 px-4 py-3 ${attentionClass(job) || "border-l-transparent"}`}>
-                      <span className="inline-flex flex-wrap items-center gap-2 font-medium">
+                    <td className={`max-w-md border-l-4 px-4 py-3 ${attentionClass(job) || "border-l-transparent"}`}>
+                      <span className="inline-flex flex-wrap items-center gap-2 break-words font-medium [overflow-wrap:anywhere]">
                         <JobMark title={job.title} priority={job.priority} status={job.status} />
                         {job.invoiceAmount > 0 ? <span className="font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
                         {job.title || JOB_KIND_LABEL[job.kind]}
@@ -424,29 +426,195 @@ export function JobsBoard({
       )}
 
       {open ? (
-        <Dialog title={open.title || JOB_KIND_LABEL[open.kind]} onClose={() => setOpen(null)}>
-          <JobDetail
-            job={open}
+        <JobSheet
+          job={open}
+          week={week}
+          who={who}
+          view={view}
+          show={filter}
+          q={q}
+          canPlan={canPlan}
+          canAct={canPlan || !open.assigneeId || open.assigneeId === userId}
+          mode={sheet}
+          onMode={setSheet}
+          onEdit={() => openEdit(open)}
+          onClose={() => {
+            resetCustomerForm();
+            setDraft(null);
+            setOpen(null);
+            setSheet("details");
+          }}
+          extra={
+            !isInvoiceJob(open.title) && (canPlan || !open.assigneeId || open.assigneeId === userId) && open.status === "ON_SITE" && !open.vehicleId && open.items.length > 0 ? (
+              <EquipmentFrom job={open} week={week} who={who} view={view} show={filter} q={q} sources={sources} />
+            ) : null
+          }
+          edit={
+            draft && draft !== "new" ? (
+              <JobForm
+                draft={draft}
+                week={week}
+                who={who}
+                view={view}
+                show={filter}
+                q={q}
+                today={today}
+                customerOptions={customerOptions}
+                hosts={hosts}
+                customerId={customerId}
+                hotspotId={hotspotId}
+                chooseParty={chooseParty}
+                addingCustomer={addingCustomer}
+                setAddingCustomer={setAddingCustomer}
+                setCustomerError={setCustomerError}
+                contactPhone={contactPhone}
+                setContactPhone={setContactPhone}
+                location={location}
+                setLocation={setLocation}
+                customerName={customerName}
+                setCustomerName={setCustomerName}
+                accountNumber={accountNumber}
+                setAccountNumber={setAccountNumber}
+                customerPhone={customerPhone}
+                setCustomerPhone={setCustomerPhone}
+                customerError={customerError}
+                saveCustomer={saveCustomer}
+                savingCustomer={savingCustomer}
+                people={people}
+                products={products}
+                rows={rows}
+                setRows={setRows}
+                onCancel={() => {
+                  resetCustomerForm();
+                  setDraft(null);
+                  setSheet("details");
+                }}
+              />
+            ) : null
+          }
+        />
+      ) : null}
+
+      {draft === "new" ? (
+        <Dialog title="Schedule job" onClose={() => { resetCustomerForm(); setDraft(null); }}>
+          <JobForm
+            draft="new"
             week={week}
             who={who}
             view={view}
             show={filter}
             q={q}
-            canPlan={canPlan}
-            canAct={canPlan || !open.assigneeId || open.assigneeId === userId}
-            sources={sources}
-            onEdit={() => openEdit(open)}
-            onClose={() => setOpen(null)}
+            today={today}
+            customerOptions={customerOptions}
+            hosts={hosts}
+            customerId={customerId}
+            hotspotId={hotspotId}
+            chooseParty={chooseParty}
+            addingCustomer={addingCustomer}
+            setAddingCustomer={setAddingCustomer}
+            setCustomerError={setCustomerError}
+            contactPhone={contactPhone}
+            setContactPhone={setContactPhone}
+            location={location}
+            setLocation={setLocation}
+            customerName={customerName}
+            setCustomerName={setCustomerName}
+            accountNumber={accountNumber}
+            setAccountNumber={setAccountNumber}
+            customerPhone={customerPhone}
+            setCustomerPhone={setCustomerPhone}
+            customerError={customerError}
+            saveCustomer={saveCustomer}
+            savingCustomer={savingCustomer}
+            people={people}
+            products={products}
+            rows={rows}
+            setRows={setRows}
+            onCancel={() => {
+              resetCustomerForm();
+              setDraft(null);
+            }}
           />
         </Dialog>
       ) : null}
+    </div>
+  );
+}
 
-      {draft ? (
-        <Dialog title={draft === "new" ? "Schedule job" : "Edit job"} onClose={() => { resetCustomerForm(); setDraft(null); }}>
-          <form action={draft === "new" ? createJob : updateJob} className="grid gap-3">
-            <Keep week={week} who={who} view={view} show={filter} q={q} />
+function JobForm({
+  draft,
+  week,
+  who,
+  view,
+  show,
+  q,
+  today,
+  customerOptions,
+  hosts,
+  customerId,
+  hotspotId,
+  chooseParty,
+  addingCustomer,
+  setAddingCustomer,
+  setCustomerError,
+  contactPhone,
+  setContactPhone,
+  location,
+  setLocation,
+  customerName,
+  setCustomerName,
+  accountNumber,
+  setAccountNumber,
+  customerPhone,
+  setCustomerPhone,
+  customerError,
+  saveCustomer,
+  savingCustomer,
+  people,
+  products,
+  rows,
+  setRows,
+  onCancel,
+}: {
+  draft: BoardJob | "new";
+  week: string;
+  who: string;
+  view: "week" | "list";
+  show: string;
+  q: string;
+  today: string;
+  customerOptions: { id: string; name: string; accountNumber: string; location: string }[];
+  hosts: PickHost[];
+  customerId: string;
+  hotspotId: string;
+  chooseParty: (next: { customerId: string; hotspotId: string }) => void;
+  addingCustomer: boolean;
+  setAddingCustomer: React.Dispatch<React.SetStateAction<boolean>>;
+  setCustomerError: (value: string) => void;
+  contactPhone: string;
+  setContactPhone: (value: string) => void;
+  location: string;
+  setLocation: (value: string) => void;
+  customerName: string;
+  setCustomerName: (value: string) => void;
+  accountNumber: string;
+  setAccountNumber: (value: string) => void;
+  customerPhone: string;
+  setCustomerPhone: (value: string) => void;
+  customerError: string;
+  saveCustomer: () => void;
+  savingCustomer: boolean;
+  people: { id: string; name: string }[];
+  products: { id: string; name: string }[];
+  rows: { key: string; productId: string; quantity: string }[];
+  setRows: React.Dispatch<React.SetStateAction<{ key: string; productId: string; quantity: string }[]>>;
+  onCancel: () => void;
+}) {
+  return (
+    <form action={draft === "new" ? createJob : updateJob} className="grid gap-3">
+            <Keep week={week} who={who} view={view} show={show} q={q} />
             {draft !== "new" ? <input type="hidden" name="jobId" value={draft.id} /> : null}
-            <Field label="Title">
+            <Field label={draft === "new" ? "Title" : "Description"}>
               <TitleInput defaultValue={draft === "new" ? "" : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
             </Field>
             <div className="grid grid-cols-2 gap-3">
@@ -589,162 +757,45 @@ export function JobsBoard({
               </button>
             </div>
             <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setDraft(null)} className={quietButton}>
-                Cancel
+              <button type="button" onClick={onCancel} className={quietButton}>
+                {draft === "new" ? "Cancel" : "Discard"}
               </button>
-              <SubmitButton>Save</SubmitButton>
+              <SubmitButton>{draft === "new" ? "Save" : "Save changes"}</SubmitButton>
             </div>
-          </form>
-        </Dialog>
-      ) : null}
-    </div>
+    </form>
   );
 }
 
 function JobCard({ job, onOpen }: { job: BoardJob; onOpen: () => void }) {
   const short = stockShort(job);
   const who = firstName(job.assigneeName) || "Unassigned";
+  const status = short ? "Short on stock" : JOB_STATUS_LABEL[job.status];
+  const statusClass = short
+    ? "text-amber"
+    : job.status === "CANCELLED"
+      ? "text-danger"
+      : job.status === "DONE" || job.status === "ON_SITE"
+        ? "text-pine"
+        : "text-ink-soft";
   return (
-    <button type="button" onClick={onOpen} className={`flex w-full min-w-0 flex-col rounded-md border border-line border-l-4 bg-card px-2 py-2 text-left ${attentionClass(job) || ACCENT[job.kind]}`}>
-      <p className="flex flex-wrap items-center gap-1.5 break-words text-sm font-medium">
+    <button
+      type="button"
+      onClick={onOpen}
+      className={`flex w-full min-w-0 flex-col overflow-hidden rounded-md border border-line bg-paper px-2.5 py-2 text-left ${attentionClass(job)}`}
+    >
+      <span className="flex flex-wrap items-center gap-1.5">
         <JobMark title={job.title} priority={job.priority} status={job.status} />
-        <span>
-          {formatMinute(job.startMinute)} {job.title || JOB_KIND_LABEL[job.kind]}
-        </span>
-        {job.invoiceAmount > 0 ? <span className="font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
-      </p>
-      <p className="mt-0.5 break-words text-xs text-ink-soft">
-        {job.customerName || "No customer"}
-        {job.place ? ` · ${job.place}` : ""} · {who}
-      </p>
-      {job.contactPhone ? <p className="mt-0.5 break-words text-xs text-ink-soft">Contact: {job.contactPhone}</p> : null}
-      {short ? <p className="mt-1 text-xs font-medium text-amber">Short on stock</p> : null}
+        <span className="text-xs text-ink-soft">{formatMinute(job.startMinute)}</span>
+        {job.invoiceAmount > 0 ? <span className="text-xs font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
+      </span>
+      <span className="mt-0.5 line-clamp-2 break-words text-sm font-medium leading-snug [overflow-wrap:anywhere]">
+        {job.title || JOB_KIND_LABEL[job.kind]}
+      </span>
+      <span className="mt-0.5 break-words text-xs text-ink-soft [overflow-wrap:anywhere]">
+        {JOB_KIND_LABEL[job.kind]} · {who}
+      </span>
+      <span className={`mt-0.5 text-xs ${statusClass}`}>{status}</span>
     </button>
-  );
-}
-
-function JobDetail({
-  job,
-  week,
-  who,
-  view,
-  show,
-  q,
-  canPlan,
-  canAct,
-  sources,
-  onEdit,
-  onClose,
-}: {
-  job: BoardJob;
-  week: string;
-  who: string;
-  view: "week" | "list";
-  show: string;
-  q: string;
-  canPlan: boolean;
-  canAct: boolean;
-  sources: EquipmentSources;
-  onEdit: () => void;
-  onClose: () => void;
-}) {
-  const invoice = isInvoiceJob(job.title);
-  const shortItem = invoice ? undefined : job.items.find((item) => item.quantity > item.onHand);
-  const openJob = job.status === "SCHEDULED" || job.status === "ON_SITE";
-  const needsSource = !invoice && canAct && job.status === "ON_SITE" && !job.vehicleId && job.items.length > 0;
-  const customerLine = job.place ? `${job.customerName || "No customer"} · ${job.place}` : job.customerName || "No customer";
-  return (
-    <div className="grid gap-3 text-sm">
-      <p className="flex flex-wrap items-center gap-2 text-ink-soft">
-        <JobMark title={job.title} priority={job.priority} status={job.status} />
-        <span>
-          {JOB_KIND_LABEL[job.kind]} · {whenLabel(job.day)} at {formatMinute(job.startMinute)}
-        </span>
-        {job.invoiceAmount > 0 ? <span className="font-semibold text-ink">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
-      </p>
-      <p>
-        <span className="text-ink-soft">Customer: </span>
-        {customerLine}
-      </p>
-      {job.contactPhone ? (
-        <p>
-          <span className="text-ink-soft">Contact: </span>
-          {job.contactPhone}
-        </p>
-      ) : null}
-      {callPhone(job) ? <CallCustomer phone={callPhone(job)} /> : null}
-      <p>
-        <span className="text-ink-soft">Technician: </span>
-        {job.assigneeName || "Unassigned"}
-      </p>
-      <p>
-        <span className="text-ink-soft">Status: </span>
-        <StatusText status={job.status} short={Boolean(shortItem)} />
-      </p>
-      <div>
-        <p className="font-medium">Equipment</p>
-        {job.items.length === 0 ? (
-          <p className="mt-1 text-ink-soft">None required</p>
-        ) : (
-          <ul className="mt-2 grid gap-2">
-            {job.items.map((item) => (
-              <li key={item.id} className="flex items-center justify-between gap-3">
-                <span>
-                  {item.quantity} × {item.productName}
-                </span>
-                {invoice ? null : <span className="shrink-0 rounded-full bg-pine/10 px-2 py-0.5 text-xs text-pine">{item.onHand} in stock</span>}
-              </li>
-            ))}
-          </ul>
-        )}
-        {invoice && job.items.length > 0 ? <p className="mt-2 text-ink-soft">Recorded on the visit. Completing this does not take stock again.</p> : null}
-      </div>
-      {shortItem && job.vehicleId ? (
-        <p className="rounded-md bg-amber/15 px-3 py-2 text-amber">Not enough stock for {shortItem.productName}. Receive more before completing.</p>
-      ) : null}
-      {needsSource ? <EquipmentFrom job={job} week={week} who={who} view={view} show={show} q={q} sources={sources} /> : null}
-      <div className="flex flex-wrap items-center justify-end gap-2">
-        <button type="button" className={quietButton} onClick={onClose}>
-          Close
-        </button>
-        {canPlan && openJob ? (
-          <button type="button" className={quietButton} onClick={onEdit}>
-            Edit
-          </button>
-        ) : null}
-        {canPlan && openJob ? (
-          <form action={progressJob}>
-            <Keep week={week} who={who} view={view} show={show} q={q} />
-            <input type="hidden" name="jobId" value={job.id} />
-            <input type="hidden" name="status" value="CANCELLED" />
-            <input type="hidden" name="confirm" value="yes" />
-            <SubmitButton tone="danger">Cancel job</SubmitButton>
-          </form>
-        ) : null}
-        {canAct && invoice && openJob ? (
-          <form action={completeJob}>
-            <Keep week={week} who={who} view={view} show={show} q={q} />
-            <input type="hidden" name="jobId" value={job.id} />
-            <SubmitButton>Complete</SubmitButton>
-          </form>
-        ) : null}
-        {canAct && !invoice && job.status === "SCHEDULED" ? (
-          <form action={progressJob}>
-            <Keep week={week} who={who} view={view} show={show} q={q} />
-            <input type="hidden" name="jobId" value={job.id} />
-            <input type="hidden" name="status" value="ON_SITE" />
-            <SubmitButton>Start job</SubmitButton>
-          </form>
-        ) : null}
-        {canAct && !invoice && job.status === "ON_SITE" && (job.vehicleId || job.items.length === 0) ? (
-          <form action={completeJob}>
-            <Keep week={week} who={who} view={view} show={show} q={q} />
-            <input type="hidden" name="jobId" value={job.id} />
-            <SubmitButton>Complete job</SubmitButton>
-          </form>
-        ) : null}
-      </div>
-    </div>
   );
 }
 
@@ -900,14 +951,17 @@ function StatusPill({ status, short }: { status: JobStatus; short: boolean }) {
   const label = shortOnStock ? "Short on stock" : JOB_STATUS_LABEL[status];
   const tone = shortOnStock
     ? "border-amber/40 text-amber"
-    : status === "DONE" || status === "ON_SITE"
-      ? "border-pine/40 text-pine"
-      : "border-line text-ink-soft";
+    : status === "CANCELLED"
+      ? "border-danger/40 text-danger"
+      : status === "DONE" || status === "ON_SITE"
+        ? "border-pine/40 text-pine"
+        : "border-line text-ink-soft";
   return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
 }
 
 function StatusText({ status, short }: { status: JobStatus; short: boolean }) {
   if (short && status !== "DONE" && status !== "CANCELLED") return <span className="font-medium text-amber">Short on stock</span>;
+  if (status === "CANCELLED") return <span className="font-medium text-danger">Cancelled</span>;
   if (status === "DONE") return <span className="font-medium text-emerald-500">Done</span>;
   if (status === "ON_SITE") return <span className="font-medium text-pine">In progress</span>;
   return <span className="text-ink-soft">{JOB_STATUS_LABEL[status]}</span>;
@@ -916,7 +970,7 @@ function StatusText({ status, short }: { status: JobStatus; short: boolean }) {
 function matchesJobFilter(job: BoardJob, filter: string) {
   if (filter === "invoice") return isInvoiceJob(job.title);
   if (filter === "urgent") return job.priority === "URGENT";
-  if (filter === "ON_SITE" || filter === "SCHEDULED" || filter === "DONE") return job.status === filter;
+  if (filter === "ON_SITE" || filter === "SCHEDULED" || filter === "DONE" || filter === "CANCELLED") return job.status === filter;
   if (KINDS.includes(filter as (typeof KINDS)[number])) return job.kind === filter;
   return true;
 }

@@ -10,7 +10,7 @@ export function JobEquipmentPick({
   options,
 }: {
   jobId: string;
-  options: { value: string; label: string; quantity: boolean }[];
+  options: { value: string; name: string; detail: string; quantity: boolean }[];
 }) {
   const [stock, setStock] = useState("");
   const picked = options.find((option) => option.value === stock);
@@ -23,7 +23,10 @@ export function JobEquipmentPick({
       <fieldset className="grid gap-2">
         <legend className="mb-1 text-sm font-medium">From the car</legend>
         {options.map((option) => (
-          <label key={option.value} className={`flex items-center gap-3 rounded-md border px-3 py-2.5 text-sm ${stock === option.value ? "border-pine bg-pine/10" : "border-line"}`}>
+          <label
+            key={option.value}
+            className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 ${stock === option.value ? "border-pine bg-pine/10" : "border-line"}`}
+          >
             <input
               type="radio"
               name="stock"
@@ -31,9 +34,12 @@ export function JobEquipmentPick({
               required
               checked={stock === option.value}
               onChange={() => setStock(option.value)}
-              className="size-4"
+              className="size-5 shrink-0 accent-pine"
             />
-            <span>{option.label}</span>
+            <span className="min-w-0">
+              <span className="block text-sm font-medium">{option.name}</span>
+              <span className="block text-sm text-ink-soft">{option.detail}</span>
+            </span>
           </label>
         ))}
       </fieldset>
@@ -44,10 +50,9 @@ export function JobEquipmentPick({
       ) : (
         <input type="hidden" name="quantity" value="1" />
       )}
-      <p className="text-sm text-ink-soft">Quantity applies to items counted in bulk and is used up. A serial unit is always one.</p>
-      <div>
-        <SubmitButton disabled={!stock}>Use on this job</SubmitButton>
-      </div>
+      <SubmitButton disabled={!stock} className={`w-full ${stock ? "" : "bg-ink/25 text-white hover:bg-ink/25"}`}>
+        Use on this job
+      </SubmitButton>
     </form>
   );
 }

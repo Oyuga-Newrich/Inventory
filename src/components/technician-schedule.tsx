@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { progressJob, saveNavigationPlace } from "@/actions/jobs";
 import { CrewJob } from "@/components/crew-job";
+import { JobFold } from "@/components/job-fold";
+import { JobSteps } from "@/components/job-steps";
+import { RescheduleForm } from "@/components/reschedule-form";
 import { SubmitButton } from "@/components/submit-button";
-import { Flash, inputClass } from "@/components/ui";
+import { Flash, inputClass, JobFlash } from "@/components/ui";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
 import { prisma } from "@/lib/db";
 import { callHref } from "@/lib/phone";
 import { dayFromKey, dayKeyFromDate, formatMinute, isInvoiceJob, shiftDayKey, todayKey } from "@/lib/jobs";
+import { startOfWorkDay } from "@/lib/workday";
 import { JOB_KIND_LABEL, JOB_PRIORITY_LABEL } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 import type { JobPriority, JobStatus } from "@prisma/client";
@@ -36,15 +40,19 @@ export async function TechnicianSchedule({
 
   if (jobId) {
     return (
-      <div>
-        <Flash error={error} ok={ok} />
+      <div className="mx-auto max-w-5xl">
+        <JobFlash error={error} ok={ok} />
         <Task user={user} jobId={jobId} vehicleId={vehicleId} crewIds={crewIds} />
       </div>
     );
   }
 
-  const jobs = await loadJobs(organizationId, vehicleId, today);
+  const [jobs, closed] = await Promise.all([
+    loadJobs(organizationId, vehicleId, today),
+    loadClosedJobs(organizationId, vehicleId, today),
+  ]);
   const mine = jobs.filter((job) => job.vehicleId === vehicleId || (job.assigneeId && crewIds.has(job.assigneeId)));
+  const closedMine = closed.filter((job) => job.vehicleId === vehicleId || (job.assigneeId && crewIds.has(job.assigneeId)));
   const view = tab === "all" ? "all" : "mine";
   const others = jobs.filter((job) => job.status === "ON_SITE" && job.vehicleId && job.vehicleId !== vehicleId);
 
@@ -66,7 +74,7 @@ export async function TechnicianSchedule({
           </p>
         </div>
       ) : null}
-      {view === "mine" ? <Mine jobs={mine} today={today} /> : <Teams jobs={jobs} crewIds={crewIds} vehicleId={vehicleId} />}
+      {view === "mine" ? <Mine jobs={mine} closed={closedMine} today={today} /> : <Teams jobs={jobs} closed={closed} crewIds={crewIds} vehicleId={vehicleId} />}
     </div>
   );
 }
@@ -82,10 +90,10 @@ function TabLink({ href, active, label }: { href: string; active: boolean; label
   );
 }
 
-function Mine({ jobs, today }: { jobs: FieldJob[]; today: string }) {
+function Mine({ jobs, closed, today }: { jobs: FieldJob[]; closed: FieldJob[]; today: string }) {
   const current = jobs.filter((job) => job.day <= today);
   const upcoming = jobs.filter((job) => job.day > today);
-  if (jobs.length === 0) return <p className="mt-6 text-sm text-ink-soft">Nothing is booked for your crew.</p>;
+  if (jobs.length === 0 && closed.length === 0) return <p className="mt-6 text-sm text-ink-soft">Nothing is booked for your crew today.</p>;
   return (
     <div className="mt-5 grid gap-6">
       {current.length > 0 ? (
@@ -108,14 +116,15 @@ function Mine({ jobs, today }: { jobs: FieldJob[]; today: string }) {
           </ul>
         </section>
       ) : null}
+      <Closed jobs={closed} />
     </div>
   );
 }
 
-function Teams({ jobs, crewIds, vehicleId }: { jobs: FieldJob[]; crewIds: Set<string>; vehicleId: string }) {
+function Teams({ jobs, closed, crewIds, vehicleId }: { jobs: FieldJob[]; closed: FieldJob[]; crewIds: Set<string>; vehicleId: string }) {
   const progress = jobs.filter((job) => job.status === "ON_SITE");
   const waiting = jobs.filter((job) => job.status !== "ON_SITE");
-  if (jobs.length === 0) return <p className="mt-6 text-sm text-ink-soft">No open jobs.</p>;
+  if (jobs.length === 0 && closed.length === 0) return <p className="mt-6 text-sm text-ink-soft">No jobs for today.</p>;
   return (
     <div className="mt-5 grid gap-6">
       {progress.length > 0 ? (
@@ -138,7 +147,22 @@ function Teams({ jobs, crewIds, vehicleId }: { jobs: FieldJob[]; crewIds: Set<st
           </ul>
         </section>
       ) : null}
+      <Closed jobs={closed} crewIds={crewIds} />
     </div>
+  );
+}
+
+function Closed({ jobs, crewIds }: { jobs: FieldJob[]; crewIds?: Set<string> }) {
+  if (jobs.length === 0) return null;
+  return (
+    <section>
+      <h2 className="text-sm font-semibold">Done today</h2>
+      <ul className="mt-3 grid gap-3">
+        {jobs.map((job) => (
+          <JobCard key={job.id} job={job} foreign={Boolean(crewIds && job.assigneeId && !crewIds.has(job.assigneeId))} />
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -156,6 +180,8 @@ function JobCard({ job, foreign = false }: { job: FieldJob; foreign?: boolean })
           <span className="flex gap-2">
             <Pill tone={job.priority}>{JOB_PRIORITY_LABEL[job.priority]}</Pill>
             {job.status === "ON_SITE" ? <Pill tone="NORMAL">In progress</Pill> : null}
+            {job.status === "DONE" ? <Pill tone="NORMAL">Done</Pill> : null}
+            {job.status === "CANCELLED" ? <Pill tone="URGENT">Cancelled</Pill> : null}
           </span>
         </span>
         <span className="mt-1 block font-medium">{job.title}</span>
@@ -259,66 +285,63 @@ async function Task({
     }),
   );
   const savedPin = job.customer?.pin || job.site?.address || job.hotspot?.address || "";
-  const step = job.status === "DONE" ? "Done" : !ready ? "Equipment" : "Install";
 
   const usedSerials = new Set(job.equipment.map((item) => item.serialUnitId).filter((id): id is string => Boolean(id)));
   const options = [
     ...balances
       .filter((row) => row.product.tracking === "QUANTITY")
-      .map((row) => ({ value: `q:${row.productId}`, label: `${row.product.name} · ${row.quantity} ${row.product.unit} on the car`, quantity: true })),
+      .map((row) => ({
+        value: `q:${row.productId}`,
+        name: row.product.name,
+        detail: `${row.quantity} ${row.product.unit} on the car`,
+        quantity: true,
+      })),
     ...serials
       .filter((serial) => !usedSerials.has(serial.id))
-      .map((serial) => ({ value: `s:${serial.id}`, label: `${serial.product.name} · ${serial.serialNumber}`, quantity: false })),
+      .map((serial) => ({ value: `s:${serial.id}`, name: serial.product.name, detail: serial.serialNumber, quantity: false })),
   ];
-
-  return (
-    <div className="grid gap-4">
-      <Link href="/schedule" className="text-sm font-medium text-pine">
-        ‹ Jobs
-      </Link>
-      <p className="text-sm text-ink-soft">
-        <span className={step === "Equipment" ? "font-medium text-ink" : ""}>Equipment</span>
-        <span className="px-2">·</span>
-        <span className={step === "Install" ? "font-medium text-ink" : ""}>Install</span>
-        <span className="px-2">·</span>
-        <span className={step === "Done" ? "font-medium text-ink" : ""}>Done</span>
-      </p>
-      <section className="rounded-xl border border-line bg-card p-4">
+  const account = job.customer?.accountNumber || job.site?.customer.accountNumber || "";
+  const who = [account || "No customer", place].filter(Boolean).join(" · ");
+  const currentStep = job.status === "DONE" ? "done" : job.status === "ON_SITE" || ready ? "install" : "equipment";
+  const working = ours && (job.status === "ON_SITE" || job.status === "DONE");
+  const header = (
+    <section className="rounded-xl border border-line bg-card p-4">
+      <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm text-ink-soft">
           {formatMinute(job.startMinute)} · {dayLabel(dayKeyFromDate(job.scheduledOn))}
         </p>
-        <div className="mt-2 flex gap-2">
-          <Pill tone={job.priority}>{JOB_PRIORITY_LABEL[job.priority]}</Pill>
-          <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-medium text-ink-soft">{JOB_KIND_LABEL[job.kind]}</span>
-        </div>
-        <h1 className="mt-2 text-xl font-semibold">{job.title || JOB_KIND_LABEL[job.kind]}</h1>
-        <p className="mt-1 text-sm">{job.customer?.accountNumber || job.site?.customer.accountNumber || "No customer"}</p>
-        {contact ? <p className="text-sm">Contact: {contact}</p> : null}
-        {place ? <p className="text-sm text-ink-soft">{place}</p> : null}
-        {job.note ? <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{job.note}</p> : null}
-        {job.status === "ON_SITE" ? (
-          <p className="mt-1 text-sm text-ink-soft">
-            Started by {(job.assignee?.name || job.assigneeName || "a technician").split(" ")[0]}
-            {job.vehicle ? ` · ${job.vehicle.plate}` : ""}
-          </p>
-        ) : null}
-        <div className="mt-3 grid grid-cols-2 gap-2">
-          {maps ? (
-            <a href={maps} className="inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm font-medium">
-              Navigate
-            </a>
-          ) : (
-            <span className="inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm text-ink-soft">Navigate</span>
-          )}
-          {href ? (
-            <a href={href} className="inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm font-medium">
-              Call
-            </a>
-          ) : (
-            <span className="inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm text-ink-soft">Call</span>
-          )}
-        </div>
-        <form action={saveNavigationPlace} className="mt-4 grid gap-2">
+        {job.priority === "URGENT" || job.priority === "HIGH" ? <Pill tone={job.priority}>{JOB_PRIORITY_LABEL[job.priority]}</Pill> : null}
+        <span className="rounded-full bg-ink/10 px-2 py-0.5 text-xs font-medium text-ink-soft">{JOB_KIND_LABEL[job.kind]}</span>
+      </div>
+      <h1 className="mt-2 text-2xl font-semibold leading-tight">{job.title || JOB_KIND_LABEL[job.kind]}</h1>
+      <p className="mt-1 text-sm text-ink-soft">{who}</p>
+      {contact && !account ? <p className="text-sm text-ink-soft">Contact: {contact}</p> : null}
+      {job.status === "ON_SITE" || job.status === "DONE" ? (
+        <p className="mt-1 text-sm text-ink-soft">
+          Started by {(job.assignee?.name || job.assigneeName || "a technician").split(" ")[0]}
+          {job.vehicle ? ` · ${job.vehicle.plate}` : ""}
+        </p>
+      ) : null}
+      {!working && job.note ? <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{job.note}</p> : null}
+      <div className="mt-3 grid grid-cols-2 gap-2">
+        {maps ? (
+          <a href={maps} className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
+            Navigate
+          </a>
+        ) : (
+          <span className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine/40 px-4 text-sm font-medium text-white">Navigate</span>
+        )}
+        {href ? (
+          <a href={href} className="inline-flex min-h-11 items-center justify-center rounded-md border border-line bg-card text-sm font-medium">
+            Call
+          </a>
+        ) : (
+          <span className="inline-flex min-h-11 items-center justify-center rounded-md border border-line text-sm text-ink-soft">Call</span>
+        )}
+      </div>
+      <details className="mt-3">
+        <summary className="cursor-pointer list-none text-sm font-medium text-pine [&::-webkit-details-marker]:hidden">+ Add location pin</summary>
+        <form action={saveNavigationPlace} className="mt-3 grid gap-2">
           <input type="hidden" name="returnTo" value="/schedule" />
           <input type="hidden" name="keep_job" value={job.id} />
           <input type="hidden" name="jobId" value={job.id} />
@@ -334,63 +357,20 @@ async function Task({
           <p className="text-xs text-ink-soft">Paste a Google Maps link or coordinates, or write a place Maps can find.</p>
           <SubmitButton tone="ghost">Save pin</SubmitButton>
         </form>
-      </section>
+      </details>
+    </section>
+  );
 
-      <section className="rounded-xl border border-line bg-card p-4">
-        <h2 className="font-semibold">Equipment for this task</h2>
-        {lines.length === 0 ? (
-          <p className="mt-2 text-sm text-ink-soft">This job does not list equipment.</p>
-        ) : (
-          <ul className="mt-3 grid gap-2 text-sm">
-            {lines.map((line) => (
-              <li key={line.id} className="flex items-center justify-between gap-3">
-                <span>{line.label}</span>
-                <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${line.on ? "bg-pine/15 text-pine" : "bg-amber/15 text-amber"}`}>
-                  {line.on ? "On board" : "Not on board"}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      {otherCrew ? (
-        <Note>
-          {(job.assignee?.name || job.assigneeName || "Another crew").split(" ")[0]}&apos;s crew
-          {job.vehicle ? ` · ${job.vehicle.plate}` : ""}. You can see it here, but only that crew works on it.
-        </Note>
-      ) : assignedAway ? (
-        <Note>
-          Assigned to {job.assignee?.name || job.assigneeName}. You can see it here, but only that crew works on it.
-        </Note>
-      ) : job.status === "DONE" ? (
-        <Note>This job is done.</Note>
-      ) : job.status === "CANCELLED" ? (
-        <Note>This job was cancelled.</Note>
-      ) : isInvoiceJob(job.title) ? (
-        <Note>The office completes this invoice. The equipment is already recorded.</Note>
-      ) : job.status === "SCHEDULED" ? (
-        <div className="grid gap-3">
-          {!ready ? (
-            <Link href={`/vehicles?take=${job.id}`} className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
-              Take equipment
-            </Link>
-          ) : null}
-          <form action={progressJob}>
-            <input type="hidden" name="returnTo" value="/schedule" />
-            <input type="hidden" name="keep_job" value={job.id} />
-            <input type="hidden" name="jobId" value={job.id} />
-            <input type="hidden" name="status" value="ON_SITE" />
-            <SubmitButton disabled={!ready && lines.length > 0} className="w-full">
-              Start task
-            </SubmitButton>
-          </form>
-          {!ready && lines.length > 0 ? (
-            <p className="text-sm text-ink-soft">Take the listed equipment onto the car before starting.</p>
-          ) : null}
-        </div>
-      ) : ours ? (
+  return (
+    <div className="grid gap-4">
+      <Link href="/schedule" className="text-sm font-medium text-pine">
+        ‹ Jobs
+      </Link>
+      <JobSteps current={currentStep} />
+      {working ? (
         <CrewJob
+          header={header}
+          completed={job.status === "DONE"}
           job={{
             id: job.id,
             day: dayKeyFromDate(job.scheduledOn),
@@ -400,7 +380,8 @@ async function Task({
           options={options}
           equipment={job.equipment.map((item) => ({
             id: item.id,
-            label: item.serial ? `${item.product.name} · ${item.serial.serialNumber}` : `${item.quantity} × ${item.product.name}`,
+            name: item.product.name,
+            detail: item.serial ? item.serial.serialNumber : `${item.quantity} × ${item.product.unit}`,
           }))}
           products={products}
           seeded={billedLines(job.equipment)}
@@ -408,7 +389,73 @@ async function Task({
           tomorrow={shiftDayKey(todayKey(), 1)}
           defaultTime={nairobiClock()}
         />
-      ) : null}
+      ) : (
+        <>
+          {header}
+          {job.status === "SCHEDULED" ? (
+            <section className="rounded-xl border border-line bg-card p-4">
+              <h2 className="font-semibold">Equipment for this task</h2>
+              {lines.length === 0 ? (
+                <p className="mt-2 text-sm text-ink-soft">This job does not list equipment.</p>
+              ) : (
+                <ul className="mt-3 grid gap-2 text-sm">
+                  {lines.map((line) => (
+                    <li key={line.id} className="flex items-center justify-between gap-3">
+                      <span>{line.label}</span>
+                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${line.on ? "bg-pine/15 text-pine" : "bg-amber/15 text-amber"}`}>
+                        {line.on ? "On board" : "Not on board"}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ) : null}
+
+          {otherCrew ? (
+            <Note>
+              {(job.assignee?.name || job.assigneeName || "Another crew").split(" ")[0]}&apos;s crew
+              {job.vehicle ? ` · ${job.vehicle.plate}` : ""}. You can see it here, but only that crew works on it.
+            </Note>
+          ) : assignedAway ? (
+            <Note>
+              Assigned to {job.assignee?.name || job.assigneeName}. You can see it here, but only that crew works on it.
+            </Note>
+          ) : job.status === "DONE" ? (
+            <Note>This job is done.</Note>
+          ) : job.status === "CANCELLED" ? (
+            <Note>This job was cancelled. It stays on record with the reason.</Note>
+          ) : isInvoiceJob(job.title) ? (
+            <Note>The office completes this invoice. The equipment is already recorded.</Note>
+          ) : job.status === "SCHEDULED" ? (
+            <div className="grid gap-3">
+              {!ready ? (
+                <Link href={`/vehicles?take=${job.id}`} className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
+                  Take equipment
+                </Link>
+              ) : null}
+              <form action={progressJob}>
+                <input type="hidden" name="returnTo" value="/schedule" />
+                <input type="hidden" name="keep_job" value={job.id} />
+                <input type="hidden" name="jobId" value={job.id} />
+                <input type="hidden" name="status" value="ON_SITE" />
+                <SubmitButton disabled={!ready && lines.length > 0} className="w-full">
+                  Start task
+                </SubmitButton>
+              </form>
+              {!ready && lines.length > 0 ? (
+                <p className="text-sm text-ink-soft">Take the listed equipment onto the car before starting.</p>
+              ) : null}
+            </div>
+          ) : null}
+
+          {job.status === "SCHEDULED" || job.status === "DONE" || job.status === "CANCELLED" || isInvoiceJob(job.title) ? (
+            <JobFold title="Reschedule" hint="Needs a reason">
+              <RescheduleForm divided={false} jobId={job.id} day={dayKeyFromDate(job.scheduledOn)} startMinute={job.startMinute} fieldClass={inputClass} hidden={<input type="hidden" name="keep_job" value={job.id} />} />
+            </JobFold>
+          ) : null}
+        </>
+      )}
     </div>
   );
 }
@@ -445,16 +492,63 @@ async function loadJobs(organizationId: string, vehicleId: string, today: string
       NOT: { title: { startsWith: "Invoice · " } },
       OR: [{ status: "SCHEDULED", scheduledOn: { lte: dayFromKey(end) } }, { status: "ON_SITE" }],
     },
-    include: {
-      customer: true,
-      site: true,
-      hotspot: true,
-      assignee: true,
-      vehicle: true,
-      items: { include: { product: true } },
-    },
+    include: jobCardInclude,
     orderBy: [{ scheduledOn: "asc" }, { startMinute: "asc" }],
   });
+  return toFieldJobs(jobs, organizationId, vehicleId, today);
+}
+
+async function loadClosedJobs(organizationId: string, vehicleId: string, today: string): Promise<FieldJob[]> {
+  const start = startOfWorkDay();
+  const end = new Date(start.getTime() + 24 * 60 * 60 * 1000);
+  const jobs = await prisma.job.findMany({
+    where: {
+      organizationId,
+      status: { in: ["DONE", "CANCELLED"] },
+      NOT: { title: { startsWith: "Invoice · " } },
+      updatedAt: { gte: start, lt: end },
+    },
+    include: jobCardInclude,
+    orderBy: [{ updatedAt: "desc" }, { startMinute: "desc" }],
+    take: 40,
+  });
+  return toFieldJobs(jobs, organizationId, vehicleId, today);
+}
+
+const jobCardInclude = {
+  customer: true,
+  site: true,
+  hotspot: true,
+  assignee: true,
+  vehicle: true,
+  items: { include: { product: true } },
+} as const;
+
+async function toFieldJobs(
+  jobs: {
+    id: string;
+    title: string;
+    scheduledOn: Date;
+    startMinute: number;
+    priority: JobPriority;
+    status: JobStatus;
+    contactPhone: string;
+    location: string;
+    assigneeId: string | null;
+    assigneeName: string;
+    vehicleId: string | null;
+    kind: import("@prisma/client").JobKind;
+    customer: { accountNumber: string } | null;
+    site: { name: string } | null;
+    hotspot: { name: string } | null;
+    assignee: { name: string } | null;
+    vehicle: { plate: string } | null;
+    items: { quantity: number; productId: string; product: { tracking: "SERIAL" | "QUANTITY" } }[];
+  }[],
+  organizationId: string,
+  vehicleId: string,
+  today: string,
+): Promise<FieldJob[]> {
   const [serials, balances] = await Promise.all([
     prisma.serialUnit.groupBy({
       by: ["productId"],
@@ -470,10 +564,13 @@ async function loadJobs(organizationId: string, vehicleId: string, today: string
   const onQty = new Map(balances.map((row) => [row.productId, row.quantity]));
   return jobs
     .map((job) => {
-      const short = job.items.filter((item) => {
-        const on = item.product.tracking === "SERIAL" ? (onSerial.get(item.productId) ?? 0) : (onQty.get(item.productId) ?? 0);
-        return on < item.quantity;
-      }).length;
+      const closed = job.status === "DONE" || job.status === "CANCELLED";
+      const short = closed
+        ? 0
+        : job.items.filter((item) => {
+            const on = item.product.tracking === "SERIAL" ? (onSerial.get(item.productId) ?? 0) : (onQty.get(item.productId) ?? 0);
+            return on < item.quantity;
+          }).length;
       return {
         id: job.id,
         title: job.title || JOB_KIND_LABEL[job.kind],
@@ -489,7 +586,7 @@ async function loadJobs(organizationId: string, vehicleId: string, today: string
         assigneeName: job.assignee?.name || job.assigneeName,
         vehicleId: job.vehicleId,
         plate: job.vehicle?.plate ?? "",
-        itemCount: job.items.length,
+        itemCount: closed ? 0 : job.items.length,
         short,
       };
     })

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Prisma } from "@prisma/client";
 import { Flash } from "@/components/ui";
 import { prisma } from "@/lib/db";
@@ -131,25 +132,27 @@ export async function TechnicianInstalls({ error, ok }: { error?: string; ok?: s
               const who = job.actorName || assigneeLabel(job.assignee, job.assigneeName);
               const closedBy = who && who !== user.name ? who : "";
               return (
-                <li key={job.id} className="rounded-xl border border-line bg-card p-4">
-                  <div className="flex items-start justify-between gap-3">
-                    <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${job.status === "DONE" ? "bg-pine/15 text-pine" : "bg-danger/15 text-danger"}`}>
-                      {JOB_STATUS_LABEL[job.status]}
-                    </span>
-                  </div>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {JOB_KIND_LABEL[job.kind]}
-                    {job.customer ? ` · ${job.customer.name}` : ""}
-                    {place ? ` · ${place}` : ""}
-                  </p>
-                  <p className="mt-1 text-sm text-ink-soft">
-                    {formatWhen(job.updatedAt)}
-                    {job.vehicle ? ` · ${job.vehicle.plate}` : ""}
-                    {closedBy ? ` · Closed by ${closedBy}` : ""}
-                  </p>
-                  {withCrew.length > 0 ? <p className="mt-1 text-sm text-ink-soft">With {withCrew.join(", ")}</p> : null}
-                  {job.note ? <p className="mt-2 whitespace-pre-wrap text-sm">{job.note}</p> : null}
+                <li key={job.id}>
+                  <Link href={`/schedule?job=${job.id}`} className="block rounded-xl border border-line bg-card p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${job.status === "DONE" ? "bg-pine/15 text-pine" : "bg-danger/15 text-danger"}`}>
+                        {JOB_STATUS_LABEL[job.status]}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-sm text-ink-soft">
+                      {JOB_KIND_LABEL[job.kind]}
+                      {job.customer ? ` · ${job.customer.name}` : ""}
+                      {place ? ` · ${place}` : ""}
+                    </p>
+                    <p className="mt-1 text-sm text-ink-soft">
+                      {formatWhen(job.updatedAt)}
+                      {job.vehicle ? ` · ${job.vehicle.plate}` : ""}
+                      {closedBy ? ` · Closed by ${closedBy}` : ""}
+                    </p>
+                    {withCrew.length > 0 ? <p className="mt-1 text-sm text-ink-soft">With {withCrew.join(", ")}</p> : null}
+                    {job.note ? <p className="mt-2 whitespace-pre-wrap text-sm">{job.note}</p> : null}
+                  </Link>
                 </li>
               );
             })}

@@ -234,12 +234,8 @@ export async function progressJob(formData: FormData) {
       }
       if (next === "CANCELLED") {
         if (user.role === "TECHNICIAN" && !onCrew) throw new AppError("You do not have access to cancel this job");
-        if (user.role === "TECHNICIAN") {
-          const reason = requiredText(formData, "reason", "Reason", 500);
-          note = job.note ? `${job.note}\nCancelled: ${reason}` : `Cancelled: ${reason}`;
-        } else if (String(formData.get("confirm") ?? "") !== "yes") {
-          throw new AppError("Confirm that this job should be cancelled");
-        }
+        const reason = requiredText(formData, "reason", "Reason", 500);
+        note = job.note ? `${job.note}\nCancelled: ${reason}` : `Cancelled: ${reason}`;
         await releaseJobQuantities({
           organizationId: user.organizationId,
           actorId: user.userId,
@@ -280,7 +276,6 @@ export async function progressJob(formData: FormData) {
         data: {
           status: next,
           ...(next === "ON_SITE" || next === "DONE" || next === "CANCELLED" ? { actorName: user.name } : {}),
-          ...(next === "CANCELLED" ? { vehicleId: null } : {}),
           ...(note ? { note } : {}),
         },
       });
@@ -335,19 +330,33 @@ export async function saveJobNote(formData: FormData) {
 export async function rescheduleJob(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER", "NOC", "TECHNICIAN"]);
   const returnTo = returnPath(formData, "/schedule");
+  const scheduledOn = scheduledOnFrom(formData);
+  const query = scheduleListQuery(formData);
+  query.delete("show");
+  if (returnTo === "/schedule") query.set("week", weekStartKey(dayKeyFromDate(scheduledOn)));
   await runAction(returnTo, async () => {
-    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
-    const scheduledOn = scheduledOnFrom(formData);
+    const job = await prisma.job.findFirst({
+      where: { id: idFrom(formData, "jobId", "Job"), organizationId: user.organizationId },
+    });
+    if (!job) throw new AppError("That job is not in your company");
+    if (user.role === "TECHNICIAN") {
+      const onCrew = Boolean(user.activeVehicleId) && job.vehicleId === user.activeVehicleId;
+      const assignedHere = !job.assigneeId || job.assigneeId === user.userId;
+      if (!onCrew && !assignedHere) throw new AppError("That job is assigned to someone else");
+      if (job.status === "ON_SITE" && !onCrew) throw new AppError("That job is on another car");
+    }
     const startMinute = minuteFrom(formData);
     const reason = requiredText(formData, "reason", "Reason", 500);
     const line = `Rescheduled: ${reason}`;
     const note = job.note ? `${job.note}\n${line}` : line;
-    await releaseJobQuantities({
-      organizationId: user.organizationId,
-      actorId: user.userId,
-      actorName: user.name,
-      jobId: job.id,
-    });
+    if (job.status === "SCHEDULED" || job.status === "ON_SITE") {
+      await releaseJobQuantities({
+        organizationId: user.organizationId,
+        actorId: user.userId,
+        actorName: user.name,
+        jobId: job.id,
+      });
+    }
     await prisma.job.update({
       where: { id: job.id },
       data: {
@@ -358,8 +367,8 @@ export async function rescheduleJob(formData: FormData) {
         note,
       },
     });
-    return "Job rescheduled";
-  }, scheduleListQuery(formData));
+    return job.status === "DONE" || job.status === "CANCELLED" ? "Job booked again" : "Job rescheduled";
+  }, query);
 }
 
 export async function assignJobEquipment(formData: FormData) {

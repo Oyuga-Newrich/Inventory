@@ -1,15 +1,13 @@
 import Link from "next/link";
-import { endDay } from "@/actions/catalog";
 import { WeekJobs, type DashboardJob } from "@/components/dashboard-jobs";
 import { jobWindows } from "@/components/technician-installs";
-import { SubmitButton } from "@/components/submit-button";
 import { Card, Empty, Flash, PageHeader } from "@/components/ui";
 import { prisma } from "@/lib/db";
 import { TechnicianDay, type DayTask } from "@/components/technician-day";
 import { dayFromKey, dayKeyFromDate, formatMinute, shiftDayKey, todayKey, weekStartKey } from "@/lib/jobs";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
 import { displayNickname } from "@/lib/names";
-import { JOB_KIND_LABEL, JOB_PRIORITY_RANK, MOVEMENT_LABEL, actorLabel, formatWhen } from "@/lib/labels";
+import { JOB_KIND_LABEL, MOVEMENT_LABEL, actorLabel, formatWhen } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 import { requireUser } from "@/lib/session";
 
@@ -234,6 +232,7 @@ async function TechnicianDashboard({
         organizationId,
         status: { notIn: ["CANCELLED", "DONE"] },
         scheduledOn: { lte: dayFromKey(today) },
+        NOT: { title: { startsWith: "Invoice · " } },
       },
       include: {
         assignee: { select: { name: true, nickname: true } },
@@ -246,16 +245,15 @@ async function TechnicianDashboard({
       orderBy: [{ priority: "asc" }, { startMinute: "asc" }],
     }),
     vehicleId
-      ? prisma.serialUnit.groupBy({
-          by: ["productId"],
+      ? prisma.serialUnit.findMany({
           where: { organizationId, vehicleId, status: "ON_VEHICLE" },
-          _count: { _all: true },
+          select: { productId: true, product: { select: { name: true } } },
         })
       : Promise.resolve([]),
     vehicleId
       ? prisma.stockBalance.findMany({
           where: { organizationId, holderType: "VEHICLE", holderId: vehicleId, quantity: { gt: 0 } },
-          include: { product: { select: { unit: true, name: true } } },
+          include: { product: { select: { unit: true, name: true, category: true } } },
         })
       : Promise.resolve([]),
     prisma.vehicleStay.findMany({
@@ -268,34 +266,30 @@ async function TechnicianDashboard({
       ? prisma.job.findFirst({ where: { organizationId, vehicleId, status: "ON_SITE" }, select: { id: true } })
       : Promise.resolve(null),
   ]);
-  const finished = await prisma.job.count({
-    where: {
-      organizationId,
-      status: "DONE",
-      OR: [{ assigneeId: user.userId }, { movements: { some: { actorId: user.userId } } }, ...jobWindows(myStays)],
-    },
-  });
-  const crewIds = new Set(crew.map((person) => person.id));
-  const mine = jobs
-    .filter((job) => job.vehicleId === vehicleId || (job.assigneeId && crewIds.has(job.assigneeId)))
-    .sort((a, b) => JOB_PRIORITY_RANK[a.priority] - JOB_PRIORITY_RANK[b.priority] || a.startMinute - b.startMinute);
-  const onSerial = new Map(serials.map((row) => [row.productId, row._count._all]));
-  const onQty = new Map(balances.map((row) => [row.productId, row.quantity]));
-  const needing = mine.filter((job) =>
-    job.items.some((item) => {
-      const on = item.product.tracking === "SERIAL" ? (onSerial.get(item.productId) ?? 0) : (onQty.get(item.productId) ?? 0);
-      return on < item.quantity;
+  const finishedWhere = {
+    organizationId,
+    status: "DONE" as const,
+    NOT: { title: { startsWith: "Invoice · " } },
+    OR: [{ assigneeId: user.userId }, { vehicleId }, { movements: { some: { actorId: user.userId } } }, ...jobWindows(myStays)],
+  };
+  const [finished, recentJobs] = await Promise.all([
+    prisma.job.count({ where: finishedWhere }),
+    prisma.job.findMany({
+      where: finishedWhere,
+      orderBy: { updatedAt: "desc" },
+      take: 5,
+      select: { id: true, title: true, kind: true, startMinute: true, scheduledOn: true, actorName: true, assigneeName: true },
     }),
-  );
-  const startedElsewhere = jobs.filter((job) => job.status === "ON_SITE" && job.vehicleId && job.vehicleId !== vehicleId).length;
-  const top = mine[0];
+  ]);
+  const crewIds = new Set(crew.map((person) => person.id));
+  const onSerial = new Map<string, number>();
+  const serialNames = new Map<string, string>();
+  for (const serial of serials) {
+    onSerial.set(serial.productId, (onSerial.get(serial.productId) ?? 0) + 1);
+    serialNames.set(serial.productId, serial.product.name);
+  }
+  const onQty = new Map(balances.map((row) => [row.productId, row.quantity]));
   const since = new Map(stays.map((stay) => [stay.userId, stay.startedAt]));
-  const aboard =
-    serials.length + balances.length === 0
-      ? "Nothing on board"
-      : serials.length + balances.length === 1 && balances.length === 1
-        ? `${balances[0].quantity} ${balances[0].product.unit} on board`
-        : `${serials.length + balances.length} products on board`;
   const first = displayNickname(user);
   const dateLabel = new Date(`${today}T12:00:00+03:00`).toLocaleDateString("en-GB", {
     weekday: "short",
@@ -303,146 +297,86 @@ async function TechnicianDashboard({
     month: "short",
     timeZone: "Africa/Nairobi",
   });
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", { timeZone: "Africa/Nairobi", hour: "numeric", hourCycle: "h23" }).format(new Date()),
-  );
-  const greeting = hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
   const onHand = (item: { productId: string; product: { tracking: string } }) =>
     item.product.tracking === "SERIAL" ? (onSerial.get(item.productId) ?? 0) : (onQty.get(item.productId) ?? 0);
-  const tasks = [...mine].sort((a, b) => a.startMinute - b.startMinute);
-  const focusSource = mine.find((job) => job.status === "ON_SITE" && job.vehicleId === vehicleId) ?? tasks[0];
-  const dayTasks = tasks.map((job) => toDayTask(job, today, onHand));
-  const takeLines = tasks.flatMap((job) =>
-    job.items.flatMap((item) => {
-      const missing = item.quantity - onHand(item);
-      if (missing < 1) return [];
-      return [
-        {
-          id: item.id,
-          quantity: missing,
-          name: item.product.name,
-          jobTitle: job.title || JOB_KIND_LABEL[job.kind],
-          jobId: job.id,
-        },
-      ];
-    }),
+  const openForOthers = jobs.filter(
+    (job) =>
+      Boolean(job.vehicleId && job.vehicleId !== vehicleId) || Boolean(job.assigneeId && !crewIds.has(job.assigneeId)),
+  ).length;
+  const tasks = [...jobs].sort(
+    (a, b) =>
+      dayKeyFromDate(a.scheduledOn).localeCompare(dayKeyFromDate(b.scheduledOn)) ||
+      a.startMinute - b.startMinute ||
+      a.title.localeCompare(b.title),
   );
+  const canStart = (job: (typeof jobs)[number]) =>
+    job.status === "SCHEDULED" &&
+    (!job.assigneeId || crewIds.has(job.assigneeId)) &&
+    (!job.vehicleId || job.vehicleId === vehicleId);
+  const focusSource =
+    jobs.find((job) => job.status === "ON_SITE" && job.vehicleId === vehicleId) ??
+    tasks.find((job) => canStart(job) && dayKeyFromDate(job.scheduledOn) === today) ??
+    tasks.find(canStart);
+  const stock = [
+    ...balances.map((row) => ({
+      id: `q:${row.productId}`,
+      name: row.product.name,
+      detail: `${row.product.category} · bulk`,
+      amount: row.product.unit === "meters" ? `${row.quantity} m` : `${row.quantity} ${row.product.unit}`,
+    })),
+    ...[...onSerial].map(([productId, count]) => ({
+      id: `s:${productId}`,
+      name: serialNames.get(productId) ?? "Equipment",
+      detail: "Serial items",
+      amount: count === 1 ? "1 unit" : `${count} units`,
+    })),
+  ];
 
   return (
     <div>
       <Flash error={error} ok={ok} />
-      <div className="md:hidden">
-        <TechnicianDay
-          greeting={`${greeting}, ${first}`}
-          dateLabel={dateLabel}
-          tasksLeft={mine.length}
-          plate={vehicle?.plate ?? ""}
-          crew={crew.map((person) => displayNickname(person)).join(", ")}
-          others={jobs
-            .filter((job) => job.status === "ON_SITE" && job.vehicleId && job.vehicleId !== vehicleId)
-            .map((job) => ({
-              id: job.id,
-              title: job.title || JOB_KIND_LABEL[job.kind],
-              who: displayNickname({
-                name: job.assignee?.name || job.assigneeName || "Another crew",
-                nickname: job.assignee?.nickname,
-              }),
-            }))}
-          focus={focusSource ? toDayTask(focusSource, today, onHand) : null}
-          takeLines={takeLines}
-          tasks={dayTasks}
-          locked={Boolean(openJob)}
-        />
-      </div>
-      <div className="hidden md:block">
-      <h1 className="text-2xl font-semibold tracking-tight">Hi, {first}</h1>
-      <p className="mt-1 text-sm text-ink-soft">{dateLabel} · your day</p>
-      <div className="mt-5 grid gap-3">
-        <DayCard
-          n={1}
-          title="Car and crew"
-          href="/vehicles"
-          text={vehicle ? `${vehicle.plate} · crew ${crew.map((person) => displayNickname(person)).join(", ")}` : "Choose a car"}
-        />
-        <DayCard
-          n={2}
-          title="Tasks"
-          href="/schedule"
-          text={
-            mine.length === 0
-              ? jobs.length === 0
-                ? "Nothing booked today"
-                : `${jobs.length} open for other crews`
-              : `${mine.length} to do today${top ? ` · top priority ${top.title}` : ""}${startedElsewhere ? ` · ${startedElsewhere} started by other crews` : ""}`
-          }
-        />
-        <DayCard
-          n={3}
-          title="Equipment"
-          href="/vehicles"
-          text={`${needing.length === 0 ? "Equipment covered" : `${needing.length} ${needing.length === 1 ? "task needs" : "tasks need"} equipment`} · ${aboard}`}
-        />
-        <DayCard
-          n={4}
-          title="History"
-          href="/installed"
-          text={finished === 0 ? "No finished jobs yet" : finished === 1 ? "1 job finished" : `${finished} jobs finished`}
-        />
-      </div>
-      {vehicle ? (
-        <section className="mt-4 rounded-xl border border-line bg-card p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <p className="font-medium">
-                {vehicle.name} · {vehicle.plate}
-              </p>
-              <p className="text-sm text-ink-soft">{aboard}</p>
-            </div>
-            <span className="rounded-full bg-pine/15 px-2 py-0.5 text-xs font-medium text-pine">
-              {openJob ? "On a job" : "Available"}
-            </span>
-          </div>
-          <p className="mt-3 text-sm text-ink-soft">Crew today ({crew.length} of 4)</p>
-          <ul className="mt-2 grid gap-2 text-sm">
-            {crew.map((person) => {
-              const at = since.get(person.id);
-              return (
-                <li key={person.id} className="flex items-center justify-between gap-3">
-                  <span>
-                    <span className="mr-2 inline-flex size-8 items-center justify-center rounded-full bg-pine/15 text-xs font-medium text-pine">
-                      {initials(person.name)}
-                    </span>
-                    {person.name}
-                    {person.id === user.userId ? " (you)" : ""}
-                  </span>
-                  <span className="text-ink-soft">{at ? `since ${clock(at)}` : ""}</span>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-      <div className="mt-4 grid gap-3">
-        <Link href="/schedule" className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
-          See today&apos;s tasks
-        </Link>
-        {openJob ? (
-          <p className="text-sm text-ink-soft">Finish the job on this car before changing crew or ending the day.</p>
-        ) : (
-          <>
-            <Link href="/vehicles?change=1" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-medium">
-              Change car or crew
-            </Link>
-            <form action={endDay}>
-              <SubmitButton tone="ghost" className="w-full">
-                End day and return car
-              </SubmitButton>
-            </form>
-            <p className="text-sm text-ink-soft">Signing out leaves you in this car. End day and return car checks you out.</p>
-          </>
-        )}
-      </div>
-      </div>
+      <TechnicianDay
+        name={first}
+        dateLabel={dateLabel}
+        openTasks={openForOthers}
+        finished={finished}
+        productsOnBoard={stock.length}
+        crewCount={crew.length}
+        vehicleName={vehicle?.name ?? ""}
+        plate={vehicle?.plate ?? ""}
+        available={!openJob}
+        crew={crew.map((person) => {
+          const at = since.get(person.id);
+          return {
+            id: person.id,
+            name: person.name,
+            initials: initials(person.name),
+            since: at ? `since ${clock(at)}` : "",
+            you: person.id === user.userId,
+          };
+        })}
+        stock={stock}
+        focus={focusSource ? toDayTask(focusSource, onHand, vehicleId) : null}
+        tasks={tasks.map((job) => toDayTask(job, onHand, vehicleId))}
+        recent={recentJobs.map((job) => ({
+          id: job.id,
+          title: job.title || JOB_KIND_LABEL[job.kind],
+          detail: [
+            new Date(`${dayKeyFromDate(job.scheduledOn)}T12:00:00+03:00`).toLocaleDateString("en-GB", {
+              weekday: "short",
+              day: "numeric",
+              month: "short",
+              timeZone: "Africa/Nairobi",
+            }),
+            formatMinute(job.startMinute),
+            JOB_KIND_LABEL[job.kind],
+            job.actorName || job.assigneeName,
+          ]
+            .filter(Boolean)
+            .join(" · "),
+        }))}
+        locked={Boolean(openJob)}
+      />
     </div>
   );
 }
@@ -458,22 +392,44 @@ function toDayTask(
     scheduledOn: Date;
     location: string;
     contactPhone: string;
+    note: string;
+    vehicleId: string | null;
     customer: { accountNumber: string; pin: string } | null;
     site: { name: string; address: string; customer: { accountNumber: string; pin: string } } | null;
     hotspot: { name: string; address: string } | null;
     items: { productId: string; quantity: number; product: { tracking: string } }[];
   },
-  today: string,
   onHand: (item: { productId: string; product: { tracking: string } }) => number,
+  vehicleId: string,
 ): DayTask {
   const day = dayKeyFromDate(job.scheduledOn);
+  const place = placeLabel(job.location) || job.site?.name || job.hotspot?.name || "";
+  const account = job.customer?.accountNumber || job.site?.customer.accountNumber || "";
+  const whenDay = new Date(`${day}T12:00:00+03:00`).toLocaleDateString("en-GB", {
+    weekday: "short",
+    day: "numeric",
+    month: "short",
+    timeZone: "Africa/Nairobi",
+  });
   return {
     id: job.id,
     title: job.title || JOB_KIND_LABEL[job.kind],
+    detail: job.note.trim() || [account, place].filter(Boolean).join(" · "),
     time: formatMinute(job.startMinute),
-    customer: job.customer?.accountNumber || job.site?.customer.accountNumber || "",
-    contact: job.contactPhone,
-    place: placeLabel(job.location) || job.site?.name || job.hotspot?.name || "",
+    dayLabel:
+      day === todayKey()
+        ? ""
+        : new Date(`${day}T12:00:00+03:00`).toLocaleDateString("en-GB", {
+            day: "numeric",
+            month: "short",
+            timeZone: "Africa/Nairobi",
+          }),
+    when: `${formatMinute(job.startMinute)} · ${whenDay}`,
+    kind: job.kind,
+    priority: job.priority,
+    status: job.status,
+    otherCrew: job.status === "ON_SITE" && Boolean(job.vehicleId) && job.vehicleId !== vehicleId,
+    short: job.items.filter((item) => item.quantity > onHand(item)).length,
     navigate:
       mapsHref(
         navigationPlace({
@@ -483,30 +439,7 @@ function toDayTask(
           hotspotAddress: job.hotspot?.address,
         }),
       ) ?? "",
-    short: job.items.filter((item) => item.quantity > onHand(item)).length,
-    priority: job.priority,
-    status: job.status,
-    dayLabel:
-      day === today
-        ? ""
-        : new Date(`${day}T12:00:00+03:00`).toLocaleDateString("en-GB", {
-            day: "numeric",
-            month: "short",
-            timeZone: "Africa/Nairobi",
-          }),
   };
-}
-
-function DayCard({ n, title, text, href }: { n: number; title: string; text: string; href: string }) {
-  return (
-    <Link href={href} className="flex items-start gap-3 rounded-xl border border-line bg-card p-4">
-      <span className="inline-flex size-8 shrink-0 items-center justify-center rounded-full bg-pine/15 text-sm font-medium text-pine">{n}</span>
-      <span>
-        <span className="block font-medium">{title}</span>
-        <span className="mt-0.5 block text-sm text-ink-soft">{text}</span>
-      </span>
-    </Link>
-  );
 }
 
 function initials(name: string) {

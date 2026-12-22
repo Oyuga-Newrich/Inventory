@@ -56,6 +56,15 @@ export function Flash({ error, ok }: { error?: string; ok?: string }) {
   );
 }
 
+export function JobFlash({ error, ok }: { error?: string; ok?: string }) {
+  if (!error && !ok) return null;
+  return (
+    <p className={`mb-4 rounded-xl px-4 py-3 text-sm font-medium text-white ${error ? "bg-danger" : "bg-pine"}`}>
+      {error ?? ok}
+    </p>
+  );
+}
+
 const statusTone: Record<SerialStatus, string> = {
   IN_STOCK: "bg-pine/10 text-pine",
   ON_VEHICLE: "bg-amber/15 text-amber",
