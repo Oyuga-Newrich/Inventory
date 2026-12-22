@@ -234,7 +234,7 @@ export function JobHistory({ jobs, empty = "No closed jobs yet." }: { jobs: Hist
             </p>
             <p>
               <span className="text-ink-soft">Status: </span>
-              <span className={open.done ? "font-medium text-emerald-500" : open.cancelled ? "font-medium text-danger" : ""}>{open.status}</span>
+              <span className={open.done ? "font-medium text-pine" : open.cancelled ? "font-medium text-danger" : ""}>{open.status}</span>
             </p>
             {open.by !== open.technician ? (
               <p>

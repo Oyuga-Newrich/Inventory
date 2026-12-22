@@ -13,7 +13,7 @@ export function SubmitButton({
   className = "",
 }: {
   children: React.ReactNode;
-  tone?: "primary" | "ghost" | "danger" | "success" | "softDanger";
+  tone?: "primary" | "ghost" | "danger" | "softDanger";
   formAction?: (formData: FormData) => void | Promise<void>;
   formNoValidate?: boolean;
   disabled?: boolean;
@@ -26,7 +26,6 @@ export function SubmitButton({
     primary: "bg-pine text-white hover:bg-pine-dark",
     ghost: "border border-line bg-card text-ink hover:bg-paper",
     danger: "bg-danger text-white hover:opacity-90",
-    success: "bg-emerald-600 text-white hover:bg-emerald-700",
     softDanger: "bg-danger/15 text-danger hover:bg-danger/25",
   };
   return (

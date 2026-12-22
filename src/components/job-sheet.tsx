@@ -64,7 +64,7 @@ export function JobSheet({
       >
         <div className="flex items-start justify-between gap-3 px-5 pt-5">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700">{JOB_KIND_LABEL[job.kind]}</span>
+            <span className="rounded-full bg-pine/15 px-2.5 py-0.5 text-xs font-medium text-pine">{JOB_KIND_LABEL[job.kind]}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusTone(job.status)}`}>{JOB_STATUS_LABEL[job.status]}</span>
             <JobMark title={job.title} priority={job.priority} status={job.status} />
             {job.invoiceAmount > 0 ? <span className="text-xs font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
@@ -164,7 +164,7 @@ export function JobSheet({
                 <form action={completeJob}>
                   <Keep week={week} who={who} view={view} show={show} q={q} />
                   <input type="hidden" name="jobId" value={job.id} />
-                  <SubmitButton tone="success">Mark done</SubmitButton>
+                  <SubmitButton>Mark done</SubmitButton>
                 </form>
               ) : null}
             </div>
@@ -246,7 +246,7 @@ function Keep({ week, who, view, show, q }: { week: string; who: string; view: s
 
 function statusTone(status: BoardJob["status"]) {
   if (status === "ON_SITE") return "bg-pine/10 text-pine";
-  if (status === "DONE") return "bg-emerald-500/15 text-emerald-700";
+  if (status === "DONE") return "bg-pine/15 text-pine";
   if (status === "CANCELLED") return "bg-danger/10 text-danger";
   return "bg-paper text-ink-soft";
 }

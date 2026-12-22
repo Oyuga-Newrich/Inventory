@@ -25,9 +25,14 @@ export function CustomerSchedule({
   const [open, setOpen] = useState(false);
 
   return (
-    <div className="mt-4 border-t border-line pt-4">
-      <button type="button" aria-expanded={open} onClick={() => setOpen((current) => !current)} className={open ? activeClass : idleClass}>
-        Schedule job
+    <div className="mt-5">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((current) => !current)}
+        className="inline-flex min-h-11 w-full items-center justify-center rounded-xl bg-pine px-4 text-sm font-medium text-white"
+      >
+        {open ? "Close schedule" : "Schedule job"}
       </button>
       {open ? (
         <ScheduleJobForm
@@ -51,6 +56,3 @@ export function CustomerSchedule({
     </div>
   );
 }
-
-const idleClass = "rounded-md border border-line bg-card px-3 py-2 text-sm font-medium text-ink";
-const activeClass = "rounded-md border border-pine bg-pine/10 px-3 py-2 text-sm font-medium text-pine";

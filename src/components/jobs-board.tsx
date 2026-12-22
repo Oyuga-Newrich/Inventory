@@ -962,7 +962,7 @@ function StatusPill({ status, short }: { status: JobStatus; short: boolean }) {
 function StatusText({ status, short }: { status: JobStatus; short: boolean }) {
   if (short && status !== "DONE" && status !== "CANCELLED") return <span className="font-medium text-amber">Short on stock</span>;
   if (status === "CANCELLED") return <span className="font-medium text-danger">Cancelled</span>;
-  if (status === "DONE") return <span className="font-medium text-emerald-500">Done</span>;
+  if (status === "DONE") return <span className="font-medium text-pine">Done</span>;
   if (status === "ON_SITE") return <span className="font-medium text-pine">In progress</span>;
   return <span className="text-ink-soft">{JOB_STATUS_LABEL[status]}</span>;
 }

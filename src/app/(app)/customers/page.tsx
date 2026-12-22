@@ -1,8 +1,9 @@
 import Link from "next/link";
 import type { Prisma } from "@prisma/client";
-import { createSite, deleteCustomer, updateCustomer } from "@/actions/catalog";
+import { createSite, updateCustomer } from "@/actions/catalog";
 import { AddCustomerButton } from "@/components/add-customer";
 import { ChoiceField } from "@/components/choice-field";
+import { CustomerDelete } from "@/components/customer-delete";
 import { CustomerSchedule } from "@/components/customer-schedule";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, Flash, inputClass } from "@/components/ui";
@@ -240,17 +241,30 @@ export default async function CustomersPage({
 
       {selected ? (
         <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4">
-          <div role="dialog" aria-modal="true" aria-label={selected.accountNumber} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl">
+          <div role="dialog" aria-modal="true" aria-label={selected.name} className="max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-line bg-card p-5 text-ink shadow-xl">
             <div className="flex items-start justify-between gap-3">
-              <h2 className="font-mono text-lg font-semibold">{selected.accountNumber}</h2>
-              <span className="flex shrink-0 items-center gap-3">
+              <div className="min-w-0">
+                <p className="text-xs font-medium tracking-wide text-ink-soft uppercase">Account {selected.accountNumber}</p>
+                <h2 className="mt-1 text-xl font-semibold tracking-tight">{selected.name}</h2>
+                <p className="mt-1 text-sm text-ink-soft">
+                  {selected.phone}
+                  {selected.location ? ` · ${selected.location}` : ""}
+                </p>
+              </div>
+              <span className="flex shrink-0 items-center gap-2">
                 {canWrite && !view.edit ? (
-                  <Link href={customerHref({ ...view, edit: true })} className="text-sm font-medium text-pine">
+                  <Link href={customerHref({ ...view, edit: true })} className="inline-flex min-h-10 items-center rounded-xl border border-line px-3 text-sm font-medium">
                     Edit
                   </Link>
                 ) : null}
-                <Link href={customerHref({ ...view, id: "", edit: false })} className="text-sm font-medium text-pine">
-                  Close
+                <Link
+                  href={customerHref({ ...view, id: "", edit: false })}
+                  aria-label="Close"
+                  className="inline-flex size-10 items-center justify-center rounded-xl border border-line text-ink-soft"
+                >
+                  <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+                    <path d="M5 5l10 10M15 5 5 15" strokeLinecap="round" />
+                  </svg>
                 </Link>
               </span>
             </div>
@@ -283,168 +297,167 @@ export default async function CustomersPage({
               </form>
             ) : (
               <>
-                <p className="mt-3 text-sm">{selected.name}</p>
-                <p className="mt-1 text-sm">{selected.phone}</p>
-                <p className="mt-1 text-sm text-ink-soft">{selected.location || "No area"}</p>
-                {selected.pin ? (
-                  <p className="mt-2 text-sm">
-                    <span className="text-ink-soft">{placeLabel(selected.pin)} · </span>
-                    {mapsHref(selected.pin) ? (
-                      <a href={mapsHref(selected.pin)!} className="font-medium text-pine">
-                        Open in Maps
-                      </a>
+                {canPlan ? (
+                  <CustomerSchedule
+                    customerId={selected.id}
+                    keepQ={view.q}
+                    keepSite={view.site}
+                    keepSites={view.sites}
+                    keepPage={view.page}
+                    people={people}
+                    location={selected.pin || selected.location || selected.sites[0]?.address || selected.sites[0]?.name || ""}
+                    contactPhone={selected.phone}
+                  />
+                ) : null}
+                <div className="mt-5">
+                  <h3 className="text-xs font-medium tracking-wide text-ink-soft uppercase">Location</h3>
+                  {selected.pin ? (
+                    <p className="mt-2 text-sm">
+                      <span className="text-ink-soft">{placeLabel(selected.pin)} · </span>
+                      {mapsHref(selected.pin) ? (
+                        <a href={mapsHref(selected.pin)!} className="font-medium text-pine">
+                          Open in Maps
+                        </a>
+                      ) : (
+                        <span>{selected.pin}</span>
+                      )}
+                    </p>
+                  ) : (
+                    <p className="mt-2 text-sm text-ink-soft">
+                      No pin yet. Add a Maps link, coordinates, or a place Maps can find.{" "}
+                      {canWrite ? (
+                        <Link href={customerHref({ ...view, edit: true })} className="font-medium text-pine">
+                          Add pin
+                        </Link>
+                      ) : null}
+                    </p>
+                  )}
+                  {selected.sites.length === 0 ? (
+                    <p className="mt-2 text-sm text-ink-soft">No site yet.</p>
+                  ) : (
+                    <p className="mt-2 text-sm">
+                      <span className="font-medium">{selected.sites[0].name}</span>
+                      {selected.sites[0].address ? <span className="text-ink-soft"> · {selected.sites[0].address}</span> : null}
+                    </p>
+                  )}
+                </div>
+                {canWrite && selected.sites.length === 0 ? (
+                  siteNames.length === 0 ? (
+                    <p className="mt-4 text-sm text-ink-soft">
+                      {user.role === "ADMIN" ? (
+                        <>
+                          <Link href="/settings" className="font-medium text-pine">
+                            Add site names in Settings
+                          </Link>{" "}
+                          before creating a site.
+                        </>
+                      ) : (
+                        "Ask an admin to add site names before you can create a site."
+                      )}
+                    </p>
+                  ) : (
+                    <form action={createSite} className="mt-4 grid gap-3">
+                      <KeepFilters filters={view} />
+                      <input type="hidden" name="customerId" value={selected.id} />
+                      <Field label="Site name">
+                        <ChoiceField
+                          name="name"
+                          label="Site name"
+                          defaultValue={siteNames[0] ?? ""}
+                          options={siteNames.map((name) => ({ value: name, label: name }))}
+                        />
+                      </Field>
+                      <Field label="Address">
+                        <input name="address" required className={inputClass} placeholder="Street, landmark, or a Maps pin" />
+                      </Field>
+                      <SubmitButton tone="ghost">Add site</SubmitButton>
+                    </form>
+                  )
+                ) : null}
+                <div className="mt-5 grid gap-4">
+                  <div>
+                    <h3 className="text-xs font-medium tracking-wide text-ink-soft uppercase">Current job</h3>
+                    {currentJobs.length === 0 ? (
+                      <p className="mt-2 text-sm text-ink-soft">No job booked right now.</p>
                     ) : (
-                      <span>{selected.pin}</span>
+                      <ul className="mt-2 grid gap-2">
+                        {currentJobs.map((job) => (
+                          <li key={job.id} className="rounded-lg border border-line px-3 py-2 text-sm">
+                            <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
+                            <p className="mt-1 text-ink-soft">
+                              {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {job.status === "ON_SITE" ? "Started" : "Scheduled, not started"}
+                              {job.priority === "URGENT" ? " · Urgent" : ""}
+                            </p>
+                            <p className="mt-1 text-ink-soft">
+                              {job.assignee?.name || job.assigneeName || "Unassigned"}
+                              {job.vehicle?.plate ? ` · ${job.vehicle.plate}` : ""}
+                            </p>
+                          </li>
+                        ))}
+                      </ul>
                     )}
-                  </p>
-                ) : (
-                  <p className="mt-2 text-sm text-ink-soft">No pin yet. Edit to add a Maps link, coordinates, or a place Maps can find.</p>
-                )}
+                  </div>
+                  <div>
+                    <h3 className="text-xs font-medium tracking-wide text-ink-soft uppercase">Equipment at the client</h3>
+                    {equipment.length === 0 ? (
+                      <p className="mt-2 text-sm text-ink-soft">No equipment installed for this client.</p>
+                    ) : (
+                      <ul className="mt-2 grid gap-1 text-sm">
+                        {equipment.map((unit) => (
+                          <li key={unit.id}>
+                            {unit.product.name} · <span className="font-mono text-xs">{unit.serialNumber}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                  <div>
+                    <div className="flex items-center justify-between gap-3">
+                      <h3 className="text-xs font-medium tracking-wide text-ink-soft uppercase">Job history</h3>
+                      {detailJobs.length > 0 ? (
+                        <Link href={`/schedule?q=${encodeURIComponent(selected.accountNumber)}`} className="text-sm font-medium text-pine">
+                          Open these jobs
+                        </Link>
+                      ) : null}
+                    </div>
+                    {detailJobs.length === 0 ? (
+                      <p className="mt-2 text-sm text-ink-soft">No jobs for this client yet.</p>
+                    ) : (
+                      <>
+                        <p className="mt-2 text-sm text-ink-soft">
+                          {[...kindCounts.entries()].map(([label, count]) => `${count} ${label.toLowerCase()}`).join(" · ")}
+                        </p>
+                        {pastJobs.length === 0 ? (
+                          <p className="mt-2 text-sm text-ink-soft">No finished or cancelled jobs yet.</p>
+                        ) : (
+                          <ul className="mt-2 grid gap-2">
+                            {pastJobs.map((job) => (
+                              <li key={job.id} className="text-sm">
+                                <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
+                                <p className="text-ink-soft">
+                                  {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {JOB_STATUS_LABEL[job.status]}
+                                  {job.assignee?.name || job.assigneeName ? ` · ${job.assignee?.name || job.assigneeName}` : ""}
+                                </p>
+                                {job.status === "CANCELLED" && job.note ? <p className="whitespace-pre-wrap text-ink-soft">{job.note}</p> : null}
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </>
+                    )}
+                  </div>
+                </div>
+                {user.role === "ADMIN" ? (
+                  <CustomerDelete
+                    customerId={selected.id}
+                    keepQ={view.q}
+                    keepSite={view.site}
+                    keepSites={view.sites}
+                    keepPage={view.page}
+                  />
+                ) : null}
               </>
             )}
-            {!view.edit && selected.sites.length === 0 ? (
-              <p className="mt-4 text-sm text-ink-soft">No site yet.</p>
-            ) : null}
-            {!view.edit && selected.sites.length > 0 ? (
-              <p className="mt-4 text-sm">
-                <span className="font-medium">{selected.sites[0].name}</span>
-                {selected.sites[0].address ? <span className="text-ink-soft"> · {selected.sites[0].address}</span> : null}
-              </p>
-            ) : null}
-            {canWrite && !view.edit && selected.sites.length === 0 ? (
-              siteNames.length === 0 ? (
-                <p className="mt-4 text-sm text-ink-soft">
-                  {user.role === "ADMIN" ? (
-                    <>
-                      <Link href="/settings" className="font-medium text-pine">
-                        Add site names in Settings
-                      </Link>{" "}
-                      before creating a site.
-                    </>
-                  ) : (
-                    "Ask an admin to add site names before you can create a site."
-                  )}
-                </p>
-              ) : (
-                <form action={createSite} className="mt-4 grid gap-3">
-                  <KeepFilters filters={view} />
-                  <input type="hidden" name="customerId" value={selected.id} />
-                  <Field label="Site name">
-                    <ChoiceField
-                      name="name"
-                      label="Site name"
-                      defaultValue={siteNames[0] ?? ""}
-                      options={siteNames.map((name) => ({ value: name, label: name }))}
-                    />
-                  </Field>
-                  <Field label="Address">
-                    <input name="address" required className={inputClass} placeholder="Street, landmark, or a Maps pin" />
-                  </Field>
-                  <SubmitButton tone="ghost">Add site</SubmitButton>
-                </form>
-              )
-            ) : null}
-            {!view.edit ? (
-              <div className="mt-5 grid gap-4 border-t border-line pt-4">
-                <div>
-                  <h3 className="text-sm font-medium">Current job</h3>
-                  {currentJobs.length === 0 ? (
-                    <p className="mt-1 text-sm text-ink-soft">No job booked right now.</p>
-                  ) : (
-                    <ul className="mt-2 grid gap-2">
-                      {currentJobs.map((job) => (
-                        <li key={job.id} className="rounded-lg border border-line px-3 py-2 text-sm">
-                          <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
-                          <p className="mt-1 text-ink-soft">
-                            {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {job.status === "ON_SITE" ? "Started" : "Scheduled, not started"}
-                            {job.priority === "URGENT" ? " · Urgent" : ""}
-                          </p>
-                          <p className="mt-1 text-ink-soft">
-                            {job.assignee?.name || job.assigneeName || "Unassigned"}
-                            {job.vehicle?.plate ? ` · ${job.vehicle.plate}` : ""}
-                          </p>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-sm font-medium">Equipment at the client</h3>
-                  {equipment.length === 0 ? (
-                    <p className="mt-1 text-sm text-ink-soft">No equipment installed for this client.</p>
-                  ) : (
-                    <ul className="mt-2 grid gap-1 text-sm">
-                      {equipment.map((unit) => (
-                        <li key={unit.id}>
-                          {unit.product.name} · <span className="font-mono text-xs">{unit.serialNumber}</span>
-                        </li>
-                      ))}
-                    </ul>
-                  )}
-                </div>
-                <div>
-                  <h3 className="text-sm font-medium">Job history</h3>
-                  {detailJobs.length === 0 ? (
-                    <p className="mt-1 text-sm text-ink-soft">No jobs for this client yet.</p>
-                  ) : (
-                    <>
-                      <p className="mt-1 text-sm text-ink-soft">
-                        {[...kindCounts.entries()].map(([label, count]) => `${count} ${label.toLowerCase()}`).join(" · ")}
-                      </p>
-                      {pastJobs.length === 0 ? (
-                        <p className="mt-2 text-sm text-ink-soft">No finished or cancelled jobs yet.</p>
-                      ) : (
-                        <ul className="mt-2 grid gap-2">
-                          {pastJobs.map((job) => (
-                            <li key={job.id} className="text-sm">
-                              <p className="font-medium">{job.title || JOB_KIND_LABEL[job.kind]}</p>
-                              <p className="text-ink-soft">
-                                {jobWhen(job)} · {isInvoiceJob(job.title) ? "Invoice" : JOB_KIND_LABEL[job.kind]} · {JOB_STATUS_LABEL[job.status]}
-                                {job.assignee?.name || job.assigneeName ? ` · ${job.assignee?.name || job.assigneeName}` : ""}
-                              </p>
-                              {job.status === "CANCELLED" && job.note ? <p className="whitespace-pre-wrap text-ink-soft">{job.note}</p> : null}
-                            </li>
-                          ))}
-                        </ul>
-                      )}
-                    </>
-                  )}
-                </div>
-                <Link href={`/schedule?q=${encodeURIComponent(selected.accountNumber)}`} className="text-sm font-medium text-pine">
-                  Open these jobs
-                </Link>
-              </div>
-            ) : null}
-            {canPlan && !view.edit ? (
-              <CustomerSchedule
-                customerId={selected.id}
-                keepQ={view.q}
-                keepSite={view.site}
-                keepSites={view.sites}
-                keepPage={view.page}
-                people={people}
-                location={selected.pin || selected.location || selected.sites[0]?.address || selected.sites[0]?.name || ""}
-                contactPhone={selected.phone}
-              />
-            ) : null}
-            {user.role === "ADMIN" && !view.edit ? (
-              <form action={deleteCustomer} className="mt-5 grid gap-3 border-t border-line pt-4">
-                <input type="hidden" name="returnTo" value="/customers" />
-                {view.q ? <input type="hidden" name="keep_q" value={view.q} /> : null}
-                {view.site ? <input type="hidden" name="keep_site" value={view.site} /> : null}
-                {view.sites !== "all" ? <input type="hidden" name="keep_sites" value={view.sites} /> : null}
-                {view.page > 1 ? <input type="hidden" name="keep_page" value={String(view.page)} /> : null}
-                <input type="hidden" name="customerId" value={selected.id} />
-                <p className="text-sm text-ink-soft">This removes the account and its site. Jobs stay, without this client. Installed equipment has to be retrieved first.</p>
-                <label className="flex items-center gap-2 text-sm">
-                  <input type="checkbox" name="confirm" value="yes" required className="size-4" />
-                  Delete this client
-                </label>
-                <div className="flex justify-end">
-                  <SubmitButton tone="danger">Delete</SubmitButton>
-                </div>
-              </form>
-            ) : null}
           </div>
         </div>
       ) : null}
