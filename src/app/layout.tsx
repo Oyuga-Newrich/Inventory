@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Cormorant_Garamond, DM_Sans } from "next/font/google";
+import { RegisterServiceWorker } from "@/components/register-sw";
 import "./globals.css";
 
 const sans = DM_Sans({
@@ -17,6 +18,11 @@ export const metadata: Metadata = {
   title: "Kodi Stock",
   description: "ISP equipment, from the warehouse to the customer site.",
   applicationName: "Kodi Stock",
+  appleWebApp: {
+    capable: true,
+    title: "Kodi Stock",
+    statusBarStyle: "black-translucent",
+  },
 };
 
 export const viewport: Viewport = {
@@ -36,6 +42,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" className={`${sans.variable} ${display.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full font-sans" suppressHydrationWarning>
         <script dangerouslySetInnerHTML={{ __html: themeBoot }} />
+        <RegisterServiceWorker />
         {children}
       </body>
     </html>
