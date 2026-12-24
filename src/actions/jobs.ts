@@ -9,6 +9,7 @@ import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, isInvoiceJob, kindFrom, minu
 import { isMatchable } from "@/lib/maps";
 import { openVehicleJob } from "@/lib/crew";
 import { consumeJobQuantity, releaseJobQuantities, restoreJobQuantity, useFromWarehouse, useUpStock } from "@/lib/stock";
+import { notifyJobAssigned } from "@/lib/push";
 import { requireRole, type CurrentUser } from "@/lib/session";
 
 const jobInclude = {
@@ -37,8 +38,8 @@ export async function createJob(formData: FormData) {
       const contactPhone = optionalText(formData, "contactPhone", 40);
       const assignee = await assigneeInCompany(user.organizationId, optionalUserId(formData));
       const items = await itemsInCompany(user.organizationId, formData);
-      await prisma.$transaction(async (tx) => {
-        await tx.job.create({
+      const job = await prisma.$transaction(async (tx) => {
+        const created = await tx.job.create({
           data: {
             organizationId: user.organizationId,
             title,
@@ -57,7 +58,16 @@ export async function createJob(formData: FormData) {
           },
         });
         if (customerId) await rememberPlace(tx, user.organizationId, customerId, location);
+        return created;
       });
+      await notifyJobAssigned({
+        organizationId: user.organizationId,
+        assigneeId: assignee.id,
+        actorId: user.userId,
+        jobId: job.id,
+        title,
+        location,
+      }).catch(() => {});
       return "Job scheduled";
     },
     query,
@@ -157,6 +167,16 @@ export async function updateJob(formData: FormData) {
           });
         }
       });
+      if (assignee.id && assignee.id !== job.assigneeId) {
+        await notifyJobAssigned({
+          organizationId: user.organizationId,
+          assigneeId: assignee.id,
+          actorId: user.userId,
+          jobId: job.id,
+          title,
+          location,
+        }).catch(() => {});
+      }
       return "Job updated";
     },
     query,

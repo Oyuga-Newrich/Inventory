@@ -8,7 +8,7 @@ export async function proxy(request: NextRequest) {
   const token = request.cookies.get(SESSION_COOKIE)?.value;
   const session = token ? await verifySessionToken(token) : null;
 
-  if (pathname === "/logout") return NextResponse.next();
+  if (pathname === "/logout" || pathname === "/app-version") return NextResponse.next();
 
   if (PUBLIC_PATHS.has(pathname)) {
     if (session) {

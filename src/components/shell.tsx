@@ -1,9 +1,11 @@
-import { logout } from "@/actions/auth";
 import { Mark, Wordmark } from "@/components/logo";
+import { PushToggle } from "@/components/push-toggle";
 import { SideNav } from "@/components/side-nav";
+import { SignOutButton } from "@/components/sign-out-button";
 import { ThemeSwitch } from "@/components/theme-switch";
 import type { Role } from "@/lib/auth-token";
 import { ROLE_LABEL } from "@/lib/labels";
+import { vapidPublicKey } from "@/lib/vapid";
 import type { CurrentUser } from "@/lib/session";
 
 const NAV: { href: string; label: string; group: string; roles: Role[] }[] = [
@@ -34,6 +36,7 @@ const TECH_NAV = [
 export function Shell({ user, children, wide = false }: { user: CurrentUser; children: React.ReactNode; wide?: boolean }) {
   const mustChooseCar = user.role === "TECHNICIAN" && !user.activeVehicleId;
   const technicianDay = user.role === "TECHNICIAN" && Boolean(user.activeVehicleId);
+  const pushKey = user.role === "SYSTEM" ? "" : vapidPublicKey();
   const items = user.role === "SYSTEM"
     ? [{ href: "/system", label: "Companies" }]
     : mustChooseCar
@@ -64,25 +67,23 @@ export function Shell({ user, children, wide = false }: { user: CurrentUser; chi
           trailing={
             <div>
               <ThemeSwitch />
-              <form action={logout}>
-                <button type="submit" className="flex w-full touch-manipulation items-center gap-3 rounded-md px-3 py-3 text-left text-sm text-white/75 hover:bg-white/5 hover:text-white">
-                  <SignOutIcon />
-                  Sign out
-                </button>
-              </form>
+              {pushKey ? <PushToggle publicKey={pushKey} /> : null}
+              <SignOutButton className="flex w-full touch-manipulation items-center gap-3 rounded-md px-3 py-3 text-left text-sm text-white/75 hover:bg-white/5 hover:text-white">
+                <SignOutIcon />
+                Sign out
+              </SignOutButton>
             </div>
           }
         />
         <div className="mt-auto hidden shrink-0 border-t border-white/10 pt-3 md:block">
           <ThemeSwitch />
+          {pushKey ? <PushToggle publicKey={pushKey} /> : null}
           <p className="mt-3 px-1 text-sm font-medium">{user.name}</p>
           <p className="px-1 text-xs text-white/60">{ROLE_LABEL[user.role]}</p>
-          <form action={logout} className="mt-2">
-            <button type="submit" className="flex items-center gap-2 rounded-md px-1 text-sm text-white/80 hover:text-white">
-              <SignOutIcon />
-              Sign out
-            </button>
-          </form>
+          <SignOutButton className="mt-2 flex items-center gap-2 rounded-md px-1 text-sm text-white/80 hover:text-white">
+            <SignOutIcon />
+            Sign out
+          </SignOutButton>
         </div>
       </aside>
       <div className="min-w-0">

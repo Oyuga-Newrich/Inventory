@@ -28,6 +28,7 @@ model Organization {
   settings   SettingOption[]
   jobs       Job[]
   vehicleStays VehicleStay[]
+  pushSubscriptions PushSubscription[]
 }
 
 model User {
@@ -47,6 +48,7 @@ model User {
   movements    Movement[] @relation("MovementActor")
   assignedJobs Job[]      @relation("JobAssignee")
   vehicleStays VehicleStay[]
+  pushSubscriptions PushSubscription[]
 
   @@index([organizationId])
 }
@@ -260,6 +262,22 @@ model Job {
   @@index([assigneeId])
   @@index([customerId])
   @@index([vehicleId])
+}
+
+model PushSubscription {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  userId         String
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint       String       @unique
+  p256dh         String
+  auth           String
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+
+  @@index([userId])
+  @@index([organizationId])
 }
 
 model VehicleStay {

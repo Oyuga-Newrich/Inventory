@@ -17,7 +17,13 @@ export default async function SchedulePage({
   if (user.role === "TECHNICIAN") {
     return <TechnicianSchedule user={user} error={params.error} ok={params.ok} jobId={params.job} tab={params.tab} />;
   }
-  const focus = parseDayKey(params.week || params.day);
+  const focusedJob = params.job
+    ? await prisma.job.findFirst({
+        where: { id: params.job, organizationId },
+        select: { scheduledOn: true },
+      })
+    : null;
+  const focus = parseDayKey(params.week || params.day || (focusedJob ? dayKeyFromDate(focusedJob.scheduledOn) : undefined));
   const week = weekStartKey(focus);
   const view = params.view === "list" ? "list" : "week";
   const end = shiftDayKey(week, view === "list" ? 13 : 6);
@@ -147,6 +153,7 @@ export default async function SchedulePage({
         today={todayKey()}
         canPlan={user.role === "ADMIN" || user.role === "STOREKEEPER" || user.role === "NOC"}
         userId={user.userId}
+        openJobId={params.job}
         customers={customers.map((customer) => ({
           id: customer.id,
           name: customer.name,

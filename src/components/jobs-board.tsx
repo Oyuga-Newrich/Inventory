@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { JobKind, JobPriority, JobStatus, TrackingMode } from "@prisma/client";
 import { addCustomerNow } from "@/actions/catalog";
 import { AccountPick, type PickHost } from "@/components/account-pick";
@@ -85,6 +85,7 @@ export function JobsBoard({
   today,
   canPlan,
   userId,
+  openJobId,
   customers,
   hosts,
   people,
@@ -100,6 +101,7 @@ export function JobsBoard({
   today: string;
   canPlan: boolean;
   userId: string;
+  openJobId?: string;
   customers: { id: string; name: string; accountNumber: string; location: string }[];
   hosts: PickHost[];
   people: { id: string; name: string }[];
@@ -124,6 +126,15 @@ export function JobsBoard({
   const [location, setLocation] = useState("");
   const days = Array.from({ length: 7 }, (_, index) => shiftDayKey(week, index));
   const end = shiftDayKey(week, view === "list" ? 13 : 6);
+
+  useEffect(() => {
+    if (!openJobId) return;
+    const job = jobs.find((item) => item.id === openJobId);
+    if (!job) return;
+    setSheet("details");
+    setDraft(null);
+    setOpen(job);
+  }, [openJobId, jobs]);
 
   const filter = JOB_FILTERS.some((item) => item.value === show) ? show : "all";
 
@@ -443,6 +454,12 @@ export function JobsBoard({
             setDraft(null);
             setOpen(null);
             setSheet("details");
+            if (openJobId) {
+              const params = new URLSearchParams(window.location.search);
+              params.delete("job");
+              const query = params.toString();
+              router.replace(query ? `/schedule?${query}` : "/schedule");
+            }
           }}
           extra={
             !isInvoiceJob(open.title) && (canPlan || !open.assigneeId || open.assigneeId === userId) && open.status === "ON_SITE" && !open.vehicleId && open.items.length > 0 ? (
