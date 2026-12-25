@@ -94,7 +94,7 @@ export function PushPrompt({ publicKey }: { publicKey: string }) {
   return (
     <div className="mb-4 rounded-xl border border-line bg-card px-4 py-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-sm text-ink">Allow phone notifications so a job assignment can reach this phone.</p>
+        <p className="text-sm text-ink">Allow phone notifications so job updates can reach this phone.</p>
         <button
           type="button"
           disabled={busy}

@@ -9,7 +9,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", () => {});
 
 self.addEventListener("push", (event) => {
-  let data = { title: "Kodi Stock", body: "A job was assigned to you.", url: "/schedule" };
+  let data = { title: "Kodi Stock", body: "Open Kodi Stock for the latest job update.", url: "/schedule" };
   try {
     if (event.data) data = { ...data, ...event.data.json() };
   } catch {
@@ -17,7 +17,7 @@ self.addEventListener("push", (event) => {
   }
   event.waitUntil(
     self.registration.showNotification(data.title || "Kodi Stock", {
-      body: data.body || "A job was assigned to you.",
+      body: data.body || "Open Kodi Stock for the latest job update.",
       icon: "/icon-192.png",
       badge: "/icon-192.png",
       data: { url: data.url || "/schedule" },

@@ -5,11 +5,11 @@ import { runAction } from "@/lib/action";
 import { prisma } from "@/lib/db";
 import { AppError } from "@/lib/errors";
 import { customerListQuery, hotspotListQuery, idFrom, noteFrom, optionalText, requiredText, returnPath, scheduleListQuery, serialIdsFrom } from "@/lib/form";
-import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, isInvoiceJob, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, todayKey, weekStartKey } from "@/lib/jobs";
+import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, formatInvoiceAmount, isInvoiceJob, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, todayKey, weekStartKey } from "@/lib/jobs";
 import { isMatchable } from "@/lib/maps";
 import { openVehicleJob } from "@/lib/crew";
 import { consumeJobQuantity, releaseJobQuantities, restoreJobQuantity, useFromWarehouse, useUpStock } from "@/lib/stock";
-import { notifyJobAssigned } from "@/lib/push";
+import { notifyJobAssigned, notifyOfficeFromTechnician } from "@/lib/push";
 import { requireRole, type CurrentUser } from "@/lib/session";
 
 const jobInclude = {
@@ -93,7 +93,7 @@ export async function createOfficeFollowUp(formData: FormData) {
     const invoiceAmount = purpose === "invoice" ? invoiceAmountFrom(formData) : 0;
     const items = await itemsInCompany(user.organizationId, formData);
     const note = [`From “${source}”, sent by ${user.name}.`, entered].filter(Boolean).join("\n");
-    await prisma.job.create({
+    const created = await prisma.job.create({
       data: {
         organizationId: user.organizationId,
         title,
@@ -114,6 +114,7 @@ export async function createOfficeFollowUp(formData: FormData) {
           : {}),
       },
     });
+    await tellOffice(user, created, purpose === "invoice" ? "Invoice to complete" : purpose === "visit" ? "Return visit requested" : "Office request", purpose === "invoice" ? formatInvoiceAmount(invoiceAmount) : "");
     return "Sent to the office";
   }, scheduleListQuery(formData));
 }
@@ -300,8 +301,15 @@ export async function progressJob(formData: FormData) {
         },
       });
       if (next === "ON_SITE") return "Job started";
-      if (next === "DONE") return "Job marked done";
-      return "Job cancelled";
+      if (next === "DONE") {
+        await tellOffice(user, job, "Job completed");
+        return "Job marked done";
+      }
+      if (next === "CANCELLED") {
+        await tellOffice(user, job, "Job cancelled");
+        return "Job cancelled";
+      }
+      return "Job updated";
     },
     query,
   );
@@ -329,10 +337,12 @@ export async function completeJob(formData: FormData) {
     }
     if (job.vehicleId || job.items.length === 0) {
       await prisma.job.update({ where: { id: job.id }, data: { status: "DONE", actorName: user.name } });
+      await tellOffice(user, job, "Job completed");
       return "Job completed";
     }
     await useJobEquipment(user, job, formData);
     await prisma.job.update({ where: { id: job.id }, data: { status: "DONE", actorName: user.name } });
+    await tellOffice(user, job, "Job completed");
     return "Job completed";
   }, query);
 }
@@ -387,7 +397,9 @@ export async function rescheduleJob(formData: FormData) {
         note,
       },
     });
-    return job.status === "DONE" || job.status === "CANCELLED" ? "Job booked again" : "Job rescheduled";
+    const closed = job.status === "DONE" || job.status === "CANCELLED";
+    await tellOffice(user, job, closed ? "Job booked again" : "Job rescheduled");
+    return closed ? "Job booked again" : "Job rescheduled";
   }, query);
 }
 
@@ -525,6 +537,26 @@ async function openJob(organizationId: string, jobId: string) {
   const job = await prisma.job.findFirst({ where: { id: jobId, organizationId }, include: jobInclude });
   if (!job) throw new AppError("That job is not in your company");
   return job;
+}
+
+async function tellOffice(
+  user: CurrentUser,
+  job: { id: string; title: string; location: string },
+  heading: string,
+  detail = "",
+) {
+  if (user.role !== "TECHNICIAN") return;
+  await notifyOfficeFromTechnician({
+    organizationId: user.organizationId,
+    actorId: user.userId,
+    actorName: user.name,
+    actorNickname: user.nickname,
+    jobId: job.id,
+    title: job.title,
+    location: job.location,
+    heading,
+    detail,
+  }).catch(() => {});
 }
 
 function invoiceAmountFrom(formData: FormData) {
