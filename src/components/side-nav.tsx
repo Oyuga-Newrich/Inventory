@@ -88,11 +88,13 @@ export function SideNav({
               />
               <nav
                 id="app-menu"
-                className="fixed inset-x-0 bottom-0 z-[80] overflow-y-auto bg-sidebar px-3 pt-2 text-white pb-[max(0.75rem,env(safe-area-inset-bottom))]"
+                className="fixed inset-x-0 bottom-0 z-[80] flex flex-col bg-sidebar px-3 pt-2 text-white"
                 style={{ top }}
               >
-                <NavLinks items={items} pathname={pathname} scroll />
-                {trailing ? <div className="mt-1">{trailing}</div> : null}
+                <div className="min-h-0 flex-1 overflow-y-auto">
+                  <NavLinks items={items} pathname={pathname} scroll />
+                </div>
+                {trailing ? <div className="shrink-0 border-t border-white/10 pt-1 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{trailing}</div> : null}
               </nav>
             </div>,
             document.body,

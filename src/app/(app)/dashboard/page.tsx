@@ -512,7 +512,9 @@ async function loadWeekJobs(organizationId: string, assigneeId?: string) {
     place: job.location || job.site?.name || job.hotspot?.name || "",
     assigneeId: job.assigneeId,
     assigneeName: job.assignee?.name || job.assigneeName,
+    vehicleId: job.vehicleId,
     invoiceAmount: job.invoiceAmount,
+    note: job.note,
     items: job.items.map((item) => ({
       id: item.id,
       productId: item.productId,

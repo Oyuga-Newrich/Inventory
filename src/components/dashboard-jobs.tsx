@@ -6,10 +6,10 @@ import Link from "next/link";
 import { addCustomerNow } from "@/actions/catalog";
 import { AccountPick, type PickHost } from "@/components/account-pick";
 import { ChoiceField } from "@/components/choice-field";
-import { completeJob, updateJob } from "@/actions/jobs";
-import { CallCustomer, callPhone } from "@/components/call-customer";
+import { updateJob } from "@/actions/jobs";
 import { JobMark, attentionClass } from "@/components/job-mark";
-import { RescheduleForm } from "@/components/reschedule-form";
+import { JobSheet, type JobSheetMode } from "@/components/job-sheet";
+import type { BoardJob } from "@/components/jobs-board";
 import { SubmitButton } from "@/components/submit-button";
 import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
@@ -33,7 +33,9 @@ export type DashboardJob = {
   place: string;
   assigneeId: string | null;
   assigneeName: string;
+  vehicleId: string | null;
   invoiceAmount: number;
+  note: string;
   items: { id: string; productId: string; productName: string; quantity: number; tracking: TrackingMode; onHand: number }[];
 };
 
@@ -75,6 +77,7 @@ export function WeekJobs({
   products?: ProductOption[];
 }) {
   const [open, setOpen] = useState<DashboardJob | null>(null);
+  const [sheet, setSheet] = useState<JobSheetMode>("details");
   const [editing, setEditing] = useState<DashboardJob | null>(null);
   const hasOpen = [...earlierJobs, ...todayJobs, ...laterJobs].some((job) => job.status !== "DONE");
   const earlier = highlightJobs(earlierJobs, hasOpen);
@@ -112,13 +115,26 @@ export function WeekJobs({
         />
       </div>
       {open ? (
-        <JobDialog
-          job={open}
-          canEdit={canEdit}
-          onClose={() => setOpen(null)}
+        <JobSheet
+          job={asBoardJob(open)}
+          week={open.day}
+          who="all"
+          view="week"
+          show="all"
+          q=""
+          returnTo="/dashboard"
+          canPlan={canEdit}
+          canAct={canEdit}
+          mode={sheet}
+          onMode={setSheet}
           onEdit={() => {
             setEditing(open);
             setOpen(null);
+            setSheet("details");
+          }}
+          onClose={() => {
+            setOpen(null);
+            setSheet("details");
           }}
         />
       ) : null}
@@ -232,113 +248,8 @@ function compareDone(a: DashboardJob, b: DashboardJob) {
   return attentionRank(a) - attentionRank(b) || b.day.localeCompare(a.day) || b.startMinute - a.startMinute;
 }
 
-function JobDialog({
-  job,
-  canEdit,
-  onClose,
-  onEdit,
-}: {
-  job: DashboardJob;
-  canEdit: boolean;
-  onClose: () => void;
-  onEdit: () => void;
-}) {
-  const invoice = isInvoiceJob(job.title);
-  const shortItem = invoice ? undefined : job.items.find((item) => item.quantity > item.onHand);
-  const serialItem = job.items.find((item) => item.tracking === "SERIAL");
-  const customerLine = job.place ? `${job.customerName || "No customer"} · ${job.place}` : job.customerName || "No customer";
-  const title = job.title || JOB_KIND_LABEL[job.kind];
-  return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4" onMouseDown={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl"
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <h2 className="break-words text-base font-semibold">{title}</h2>
-        <div className="mt-4 grid gap-3 text-sm">
-          <p className="flex flex-wrap items-center gap-2 text-ink-soft">
-            <JobMark title={job.title} priority={job.priority} status={job.status} />
-            <span>
-              {JOB_KIND_LABEL[job.kind]} · {whenLabel(job.day)} at {formatMinute(job.startMinute)}
-            </span>
-            {job.invoiceAmount > 0 ? <span className="font-semibold text-ink">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
-          </p>
-          <p>
-            <span className="text-ink-soft">Customer: </span>
-            {customerLine}
-          </p>
-          {job.contactPhone ? (
-            <p>
-              <span className="text-ink-soft">Contact: </span>
-              {job.contactPhone}
-            </p>
-          ) : null}
-          {callPhone(job) ? <CallCustomer phone={callPhone(job)} /> : null}
-          <p>
-            <span className="text-ink-soft">Technician: </span>
-            {job.assigneeName || "Unassigned"}
-          </p>
-          <p>
-            <span className="text-ink-soft">Status: </span>
-            <StatusText status={job.status} short={Boolean(shortItem)} />
-          </p>
-          <div>
-            <p className="font-medium">Equipment</p>
-            {job.items.length === 0 ? (
-              <p className="mt-1 text-ink-soft">None required</p>
-            ) : (
-              <ul className="mt-2 grid gap-2">
-                {job.items.map((item) => (
-                  <li key={item.id} className="flex items-center justify-between gap-3">
-                    <span>
-                      {item.quantity} × {item.productName}
-                    </span>
-                    {invoice ? null : <span className="shrink-0 rounded-full bg-pine/10 px-2 py-0.5 text-xs text-pine">{item.onHand} in stock</span>}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-          {invoice && job.items.length > 0 ? <p className="text-ink-soft">Recorded on the visit. Completing this does not take stock again.</p> : null}
-          {shortItem ? (
-            <p className="rounded-md bg-amber/15 px-3 py-2 text-amber">Not enough stock for {shortItem.productName}. Receive more before completing.</p>
-          ) : null}
-          {serialItem && !shortItem && !invoice ? (
-            <p className="text-ink-soft">{serialItem.productName} is tracked by serial number and is dispatched from the Dispatch page.</p>
-          ) : null}
-          <div className="flex justify-end gap-2">
-            <button type="button" onClick={onClose} className={quietButton}>
-              Close
-            </button>
-            {canEdit && invoice && (job.status === "SCHEDULED" || job.status === "ON_SITE") ? (
-              <form action={completeJob}>
-                <input type="hidden" name="returnTo" value="/dashboard" />
-                <input type="hidden" name="jobId" value={job.id} />
-                <SubmitButton>Complete</SubmitButton>
-              </form>
-            ) : null}
-            {canEdit && (job.status === "SCHEDULED" || job.status === "ON_SITE") ? (
-              <button type="button" onClick={onEdit} className={quietButton}>
-                Edit
-              </button>
-            ) : null}
-          </div>
-          {canEdit ? (
-            <RescheduleForm
-              jobId={job.id}
-              day={job.day}
-              startMinute={job.startMinute}
-              fieldClass={fieldClass}
-              returnTo="/dashboard"
-            />
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
+function asBoardJob(job: DashboardJob): BoardJob {
+  return job;
 }
 
 function EditJobDialog({
@@ -552,21 +463,10 @@ function StatusPill({ status, short }: { status: keyof typeof JOB_STATUS_LABEL; 
   return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
 }
 
-function StatusText({ status, short }: { status: JobStatus; short: boolean }) {
-  if (short && status !== "DONE" && status !== "CANCELLED") return <span className="font-medium text-amber">Short on stock</span>;
-  if (status === "DONE") return <span className="font-medium text-pine">Done</span>;
-  if (status === "ON_SITE") return <span className="font-medium text-pine">In progress</span>;
-  return <span className="text-ink-soft">{JOB_STATUS_LABEL[status]}</span>;
-}
-
 function weekdayLabel(key: string) {
   const date = dayFromKey(key);
   const name = new Intl.DateTimeFormat("en-GB", { weekday: "short", timeZone: "UTC" }).format(date);
   return `${name} ${date.getUTCDate()}`;
-}
-
-function whenLabel(key: string) {
-  return new Intl.DateTimeFormat("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" }).format(dayFromKey(key));
 }
 
 const controlClass = "rounded-md border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-pine";

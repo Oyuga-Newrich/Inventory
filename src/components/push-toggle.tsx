@@ -37,6 +37,7 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
   const [ready, setReady] = useState(false);
   const [supported, setSupported] = useState(false);
   const [needsHomeScreen, setNeedsHomeScreen] = useState(false);
+  const [blocked, setBlocked] = useState("");
   const [on, setOn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState("");
@@ -55,7 +56,10 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
         return;
       }
       if (!canPush || !publicKey) {
-        if (!cancelled) setReady(true);
+        if (!cancelled) {
+          setBlocked("This browser cannot turn on phone notifications.");
+          setReady(true);
+        }
         return;
       }
       const registration = await navigator.serviceWorker.register("/sw.js", { scope: "/", updateViaCache: "none" });
@@ -70,7 +74,10 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
         setReady(true);
       }
     })().catch(() => {
-      if (!cancelled) setReady(true);
+      if (!cancelled) {
+        setBlocked("Notifications could not start on this phone.");
+        setReady(true);
+      }
     });
     return () => {
       cancelled = true;
@@ -78,10 +85,16 @@ export function PushToggle({ publicKey }: { publicKey: string }) {
   }, [publicKey]);
 
   if (!ready) return null;
-  if (needsHomeScreen) {
-    return <p className="px-3 py-2 text-xs leading-5 text-white/60 md:px-1">Open Kodi Stock from the Home Screen to allow phone notifications.</p>;
+  if (needsHomeScreen || !supported) {
+    return (
+      <div className="px-3 py-3 md:px-1 md:py-2">
+        <p className="text-sm text-white/75">Phone notifications</p>
+        <p className="mt-1 text-xs leading-5 text-white/60">
+          {needsHomeScreen ? "Add Kodi Stock to the Home Screen, then open it from that icon." : blocked}
+        </p>
+      </div>
+    );
   }
-  if (!supported) return null;
 
   async function allow() {
     setBusy(true);

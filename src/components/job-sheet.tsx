@@ -20,6 +20,7 @@ export function JobSheet({
   view,
   show,
   q,
+  returnTo = "/schedule",
   canPlan,
   canAct,
   mode,
@@ -35,6 +36,7 @@ export function JobSheet({
   view: "week" | "list";
   show: string;
   q: string;
+  returnTo?: "/schedule" | "/dashboard";
   canPlan: boolean;
   canAct: boolean;
   mode: JobSheetMode;
@@ -81,7 +83,7 @@ export function JobSheet({
           <div className="min-h-0 overflow-y-auto px-5 py-4">{edit}</div>
         ) : mode === "cancel" ? (
           <form action={progressJob} className="flex min-h-0 flex-1 flex-col">
-            <Keep week={week} who={who} view={view} show={show} q={q} />
+            <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
             <input type="hidden" name="jobId" value={job.id} />
             <input type="hidden" name="status" value="CANCELLED" />
             <div className="min-h-0 overflow-y-auto px-5 py-4">
@@ -103,7 +105,7 @@ export function JobSheet({
             </div>
           </form>
         ) : mode === "move" ? (
-          <MoveJob job={job} week={week} who={who} view={view} show={show} q={q} onBack={() => onMode("details")} />
+          <MoveJob job={job} returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} onBack={() => onMode("details")} />
         ) : (
           <>
             <div className="min-h-0 overflow-y-auto px-5 py-4">
@@ -147,14 +149,14 @@ export function JobSheet({
               ) : null}
               {canAct && invoice && openJob ? (
                 <form action={completeJob}>
-                  <Keep week={week} who={who} view={view} show={show} q={q} />
+                  <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
                   <input type="hidden" name="jobId" value={job.id} />
                   <SubmitButton>Complete</SubmitButton>
                 </form>
               ) : null}
               {canAct && !invoice && job.status === "SCHEDULED" ? (
                 <form action={progressJob}>
-                  <Keep week={week} who={who} view={view} show={show} q={q} />
+                  <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
                   <input type="hidden" name="jobId" value={job.id} />
                   <input type="hidden" name="status" value="ON_SITE" />
                   <SubmitButton>Start job</SubmitButton>
@@ -162,7 +164,7 @@ export function JobSheet({
               ) : null}
               {canAct && !invoice && job.status === "ON_SITE" && !extra && (job.vehicleId || job.items.length === 0) ? (
                 <form action={completeJob}>
-                  <Keep week={week} who={who} view={view} show={show} q={q} />
+                  <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
                   <input type="hidden" name="jobId" value={job.id} />
                   <SubmitButton>Mark done</SubmitButton>
                 </form>
@@ -177,6 +179,7 @@ export function JobSheet({
 
 function MoveJob({
   job,
+  returnTo,
   week,
   who,
   view,
@@ -185,6 +188,7 @@ function MoveJob({
   onBack,
 }: {
   job: BoardJob;
+  returnTo: "/schedule" | "/dashboard";
   week: string;
   who: string;
   view: "week" | "list";
@@ -195,8 +199,7 @@ function MoveJob({
   const [reason, setReason] = useState("");
   return (
     <form action={rescheduleJob} className="flex min-h-0 flex-1 flex-col">
-      <Keep week={week} who={who} view={view} show={show} q={q} />
-      <input type="hidden" name="returnTo" value="/schedule" />
+      <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
       <input type="hidden" name="jobId" value={job.id} />
       <div className="grid min-h-0 gap-3 overflow-y-auto px-5 py-4">
         <p className="text-sm font-medium">Move this job</p>
@@ -231,10 +234,10 @@ function Row({ label, value }: { label: string; value: string }) {
   );
 }
 
-function Keep({ week, who, view, show, q }: { week: string; who: string; view: string; show: string; q: string }) {
+function Keep({ returnTo, week, who, view, show, q }: { returnTo: "/schedule" | "/dashboard"; week: string; who: string; view: string; show: string; q: string }) {
   return (
     <>
-      <input type="hidden" name="returnTo" value="/schedule" />
+      <input type="hidden" name="returnTo" value={returnTo} />
       <input type="hidden" name="keep_week" value={week} />
       <input type="hidden" name="keep_who" value={who} />
       <input type="hidden" name="keep_view" value={view} />
