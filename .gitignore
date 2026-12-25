@@ -37,6 +37,8 @@ yarn-error.log*
 # sqlite
 /prisma/*.db
 /prisma/*.db-journal
+/prisma/vapid.json
+/vapid.json
 
 # vercel
 .vercel

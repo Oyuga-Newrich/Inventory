@@ -1,6 +1,6 @@
 import { sendNotification, setVapidDetails } from "web-push";
 import { prisma } from "@/lib/db";
-import { vapidPublicKey } from "@/lib/vapid";
+import { vapidKeys } from "@/lib/vapid";
 
 type PushPayload = {
   title: string;
@@ -9,11 +9,10 @@ type PushPayload = {
 };
 
 function vapid() {
-  const publicKey = vapidPublicKey();
-  const privateKey = process.env.VAPID_PRIVATE_KEY?.trim() ?? "";
+  const keys = vapidKeys();
   const subject = process.env.VAPID_SUBJECT?.trim() || "mailto:notify@kodi.local";
-  if (!publicKey || !privateKey) return null;
-  return { publicKey, privateKey, subject };
+  if (!keys) return null;
+  return { ...keys, subject };
 }
 
 export async function notifyJobAssigned(input: {

@@ -10,9 +10,9 @@ services:
       PORT: "3000"
       DATABASE_URL: file:/data/app.db
       SESSION_SECRET: replace-with-a-random-string-of-at-least-32-characters
-      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-}
+      VAPID_PUBLIC_KEY: ${VAPID_PUBLIC_KEY:-${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}}
       VAPID_PRIVATE_KEY: ${VAPID_PRIVATE_KEY:-}
-      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-}
+      NEXT_PUBLIC_VAPID_PUBLIC_KEY: ${NEXT_PUBLIC_VAPID_PUBLIC_KEY:-${VAPID_PUBLIC_KEY:-}}
       VAPID_SUBJECT: ${VAPID_SUBJECT:-mailto:notify@kodi.local}
     volumes:
       - kodi-data:/data
