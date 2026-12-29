@@ -14,6 +14,8 @@ import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
 import { dayFromKey, formatInvoiceAmount, formatMinute, isInvoiceJob, shiftDayKey } from "@/lib/jobs";
 import { JOB_KIND_LABEL, JOB_PRIORITY_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
+import { ChargePicker } from "@/components/charge-picker";
+import { chargePickOf, type ChargePick, type JobChargeItem, type WorkPriceItem } from "@/lib/prices";
 
 export type BoardJob = {
   id: string;
@@ -35,6 +37,7 @@ export type BoardJob = {
   vehicleId: string | null;
   invoiceAmount: number;
   note: string;
+  charges: JobChargeItem[];
   items: {
     id: string;
     productId: string;
@@ -89,9 +92,12 @@ export function JobsBoard({
   customers,
   hosts,
   people,
-  products,
   sources,
+  prices = [],
+  startCharges = null,
 }: {
+  prices?: WorkPriceItem[];
+  startCharges?: ChargePick | null;
   jobs: BoardJob[];
   week: string;
   view: "week" | "list";
@@ -105,14 +111,13 @@ export function JobsBoard({
   customers: { id: string; name: string; accountNumber: string; location: string }[];
   hosts: PickHost[];
   people: { id: string; name: string }[];
-  products: { id: string; name: string }[];
   sources: EquipmentSources;
 }) {
   const router = useRouter();
   const [open, setOpen] = useState<BoardJob | null>(null);
   const [sheet, setSheet] = useState<JobSheetMode>("details");
-  const [draft, setDraft] = useState<BoardJob | "new" | null>(null);
-  const [rows, setRows] = useState<{ key: string; productId: string; quantity: string }[]>([]);
+  const [draft, setDraft] = useState<BoardJob | "new" | null>(startCharges && canPlan ? "new" : null);
+  const [prefill, setPrefill] = useState<ChargePick | null>(startCharges);
   const [customerOptions, setCustomerOptions] = useState(customers);
   const [customerId, setCustomerId] = useState("");
   const [hotspotId, setHotspotId] = useState("");
@@ -192,7 +197,6 @@ export function JobsBoard({
     setContactPhone(job.contactPhone);
     setLocation(job.location || job.place);
     resetCustomerForm();
-    setRows(job.items.map((item) => ({ key: item.id, productId: item.productId, quantity: String(item.quantity) })));
     setDraft(job);
     setSheet("edit");
   }
@@ -244,13 +248,13 @@ export function JobsBoard({
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">Jobs</h1>
-          <p className="mt-1 text-sm text-ink-soft">Schedule installs, repairs and pickups, and book the stock they need.</p>
+          <p className="mt-1 text-sm text-ink-soft">Schedule installs, repairs and pickups, and add the service charges for each job.</p>
         </div>
         {canPlan ? (
           <button
             type="button"
             onClick={() => {
-              setRows([]);
+              setPrefill(null);
               setCustomerId("");
               setHotspotId("");
               setContactPhone("");
@@ -438,6 +442,7 @@ export function JobsBoard({
 
       {open ? (
         <JobSheet
+          prices={prices}
           job={open}
           week={week}
           who={who}
@@ -498,9 +503,8 @@ export function JobsBoard({
                 saveCustomer={saveCustomer}
                 savingCustomer={savingCustomer}
                 people={people}
-                products={products}
-                rows={rows}
-                setRows={setRows}
+                prices={prices}
+                charges={chargePickOf(draft.charges)}
                 onCancel={() => {
                   resetCustomerForm();
                   setDraft(null);
@@ -544,9 +548,8 @@ export function JobsBoard({
             saveCustomer={saveCustomer}
             savingCustomer={savingCustomer}
             people={people}
-            products={products}
-            rows={rows}
-            setRows={setRows}
+            prices={prices}
+            charges={prefill ?? undefined}
             onCancel={() => {
               resetCustomerForm();
               setDraft(null);
@@ -588,9 +591,8 @@ function JobForm({
   saveCustomer,
   savingCustomer,
   people,
-  products,
-  rows,
-  setRows,
+  prices,
+  charges,
   onCancel,
 }: {
   draft: BoardJob | "new";
@@ -622,17 +624,20 @@ function JobForm({
   saveCustomer: () => void;
   savingCustomer: boolean;
   people: { id: string; name: string }[];
-  products: { id: string; name: string }[];
-  rows: { key: string; productId: string; quantity: string }[];
-  setRows: React.Dispatch<React.SetStateAction<{ key: string; productId: string; quantity: string }[]>>;
+  prices: WorkPriceItem[];
+  charges?: ChargePick;
   onCancel: () => void;
 }) {
+  const suggested =
+    draft === "new" && charges
+      ? charges.lines.map((line) => prices.find((item) => item.id === line.id)?.name).filter(Boolean).join(", ")
+      : "";
   return (
     <form action={draft === "new" ? createJob : updateJob} className="grid gap-3">
             <Keep week={week} who={who} view={view} show={show} q={q} />
             {draft !== "new" ? <input type="hidden" name="jobId" value={draft.id} /> : null}
             <Field label={draft === "new" ? "Title" : "Description"}>
-              <TitleInput defaultValue={draft === "new" ? "" : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
+              <TitleInput defaultValue={draft === "new" ? suggested : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
             </Field>
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Type">
@@ -737,42 +742,7 @@ function JobForm({
                 options={[{ value: "", label: "Unassigned" }, ...people.map((person) => ({ value: person.id, label: person.name }))]}
               />
             </Field>
-            <div>
-              <p className="mb-1.5 text-sm font-medium">Equipment needed</p>
-              <div className="grid gap-2">
-                {rows.map((row) => (
-                  <div key={row.key} className="flex items-center gap-2">
-                    <ChoiceField
-                      name="itemProductId"
-                      label="Equipment"
-                      value={row.productId}
-                      onChange={(next) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, productId: next } : item)))}
-                      className="min-w-0 flex-1"
-                      options={[{ value: "", label: "Choose a product" }, ...products.map((product) => ({ value: product.id, label: product.name }))]}
-                    />
-                    <input
-                      name="itemQuantity"
-                      type="number"
-                      min={1}
-                      value={row.quantity}
-                      onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, quantity: event.target.value } : item)))}
-                      className={`${controlClass} w-16 shrink-0`}
-                      aria-label="Quantity"
-                    />
-                    <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} className="text-sm text-ink-soft">
-                      Remove
-                    </button>
-                  </div>
-                ))}
-              </div>
-              <button
-                type="button"
-                onClick={() => setRows((current) => [...current, { key: `row-${current.length}-${Date.now()}`, productId: "", quantity: "1" }])}
-                className="mt-2 text-sm text-pine"
-              >
-                + Add item
-              </button>
-            </div>
+            {draft !== "new" && isInvoiceJob(draft.title) ? null : <ChargePicker prices={prices} initial={charges} />}
             <div className="flex justify-end gap-2">
               <button type="button" onClick={onCancel} className={quietButton}>
                 {draft === "new" ? "Cancel" : "Discard"}

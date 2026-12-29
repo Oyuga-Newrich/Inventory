@@ -13,6 +13,7 @@ import { JOB_KIND_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
 import { mapsHref, placeLabel } from "@/lib/maps";
 import { requireUser } from "@/lib/session";
 import { settingValues } from "@/lib/settings";
+import { loadWorkPrices } from "@/lib/price-list";
 
 const PAGE_SIZE = 25;
 
@@ -40,6 +41,7 @@ export default async function CustomersPage({
   const canWrite = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER" || user.role === "TECHNICIAN";
   const canPlan = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER";
 
+  const prices = canPlan ? await loadWorkPrices(organizationId) : [];
   const [siteNames, total, selected, people] = await Promise.all([
     settingValues(organizationId, "SITE_NAME"),
     prisma.customer.count({ where }),
@@ -299,6 +301,7 @@ export default async function CustomersPage({
               <>
                 {canPlan ? (
                   <CustomerSchedule
+                    prices={prices}
                     customerId={selected.id}
                     keepQ={view.q}
                     keepSite={view.site}

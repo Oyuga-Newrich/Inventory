@@ -6,6 +6,7 @@ import { ChoiceField } from "@/components/choice-field";
 import { ScheduleJobForm } from "@/components/schedule-job-form";
 import { SubmitButton } from "@/components/submit-button";
 import { Field, inputClass } from "@/components/ui";
+import type { WorkPriceItem } from "@/lib/prices";
 
 type Serial = { id: string; serialNumber: string; productName: string };
 type Vehicle = { id: string; name: string; plate: string };
@@ -25,7 +26,9 @@ export function HotspotActions({
   people,
   location,
   contactPhone,
+  prices,
 }: {
+  prices: WorkPriceItem[];
   hotspotId: string;
   keepQ: string;
   keepPage: number;
@@ -65,6 +68,7 @@ export function HotspotActions({
       </div>
       {open === "schedule" && canSchedule ? (
         <ScheduleJobForm
+          prices={prices}
           people={people}
           location={location}
           contactPhone={contactPhone}

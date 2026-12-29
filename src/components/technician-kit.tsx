@@ -9,6 +9,7 @@ export function TechnicianKit({
   vehicle,
   lines,
   warehouses,
+  others,
 }: {
   vehicle: {
     id: string;
@@ -19,9 +20,9 @@ export function TechnicianKit({
   };
   lines: Line[];
   warehouses: { id: string; name: string }[];
+  others: { id: string; name: string; plate: string }[];
 }) {
-  const [returning, setReturning] = useState(false);
-  const [using, setUsing] = useState(false);
+  const [action, setAction] = useState<"use" | "move" | "return" | null>(null);
   return (
     <div>
       <h1 className="text-2xl font-semibold tracking-tight">Equipment</h1>
@@ -43,45 +44,34 @@ export function TechnicianKit({
         )}
       </section>
       <div className="mt-4 grid gap-3">
-        <button type="button" onClick={() => { setReturning(false); setUsing(true); }} className="min-h-11 rounded-md bg-pine px-4 text-sm font-medium text-white">
+        <button type="button" onClick={() => setAction("use")} className="min-h-11 rounded-md bg-pine px-4 text-sm font-medium text-white">
           Use equipment
         </button>
         <a href="/vehicles?take=1" className="inline-flex min-h-11 items-center justify-center rounded-md border border-line px-4 text-sm font-medium">
           Take equipment from a warehouse
         </a>
-        <button type="button" onClick={() => { setUsing(false); setReturning(true); }} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium">
+        <button type="button" onClick={() => setAction("move")} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium">
+          Move equipment to another car
+        </button>
+        <button type="button" onClick={() => setAction("return")} className="min-h-11 rounded-md border border-line px-4 text-sm font-medium">
           Return unused stock
         </button>
       </div>
-      {using ? (
+      {action ? (
         <VehicleActions
-          kind="use"
+          key={action}
+          kind={action}
           productId=""
           vehicle={vehicle}
-          others={[]}
+          others={others}
           sites={[]}
           hotspots={[]}
           warehouses={warehouses}
           warehouseStock={[]}
           includeHotspot={false}
           hideQuantity={false}
-          useOnly
-          onClose={() => setUsing(false)}
-        />
-      ) : null}
-      {returning ? (
-        <VehicleActions
-          kind="return"
-          productId=""
-          vehicle={vehicle}
-          others={[]}
-          sites={[]}
-          hotspots={[]}
-          warehouses={warehouses}
-          warehouseStock={[]}
-          includeHotspot={false}
-          hideQuantity={false}
-          onClose={() => setReturning(false)}
+          useOnly={action === "use"}
+          onClose={() => setAction(null)}
         />
       ) : null}
     </div>

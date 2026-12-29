@@ -13,6 +13,7 @@ const NAV: { href: string; label: string; group: string; roles: Role[] }[] = [
   { href: "/schedule", label: "Jobs", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/customers", label: "Customers", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/hotspots", label: "Hotspots", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
+  { href: "/service-charges", label: "Service charges", group: "Work", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/products", label: "Products", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/warehouses", label: "Warehouses", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER"] },
   { href: "/vehicles", label: "Vehicles", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
@@ -22,7 +23,7 @@ const NAV: { href: string; label: string; group: string; roles: Role[] }[] = [
   { href: "/installed", label: "Used", group: "Stock", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/history", label: "History", group: "Admin", roles: ["ADMIN", "NOC", "STOREKEEPER", "TECHNICIAN"] },
   { href: "/team", label: "Team", group: "Admin", roles: ["ADMIN"] },
-  { href: "/settings", label: "Settings", group: "Admin", roles: ["ADMIN"] },
+  { href: "/settings", label: "Settings", group: "Admin", roles: ["ADMIN", "NOC"] },
   { href: "/company", label: "Company", group: "Admin", roles: ["ADMIN"] },
 ];
 
@@ -30,6 +31,7 @@ const TECH_NAV = [
   { href: "/dashboard", label: "My day" },
   { href: "/schedule", label: "Jobs" },
   { href: "/vehicles", label: "Equipment" },
+  { href: "/service-charges", label: "Service charges" },
   { href: "/installed", label: "History" },
 ];
 

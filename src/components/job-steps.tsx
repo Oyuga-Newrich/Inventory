@@ -1,6 +1,6 @@
-export function JobSteps({ current }: { current: "equipment" | "install" | "done" }) {
+export function JobSteps({ current, first = "Equipment" }: { current: "equipment" | "install" | "done"; first?: string }) {
   const steps = [
-    { id: "equipment", label: "Equipment", n: 1 },
+    { id: "equipment", label: first, n: 1 },
     { id: "install", label: "Install", n: 2 },
     { id: "done", label: "Done", n: 3 },
   ] as const;

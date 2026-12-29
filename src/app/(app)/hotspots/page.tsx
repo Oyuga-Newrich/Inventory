@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { loadWorkPrices } from "@/lib/price-list";
 import type { Prisma } from "@prisma/client";
 import { createHotspot, updateHotspot } from "@/actions/catalog";
 import { HotspotActions } from "@/components/hotspot-actions";
@@ -32,6 +33,7 @@ export default async function HotspotsPage({
   const isAdmin = user.role === "ADMIN";
   const canPlan = user.role === "ADMIN" || user.role === "NOC" || user.role === "STOREKEEPER";
   const canAdd = canPlan;
+  const prices = canPlan ? await loadWorkPrices(user.organizationId) : [];
   const canRetrieve = user.role !== "NOC";
   const viewFlags: HotspotFilters = { ...filters, add: filters.add && canAdd };
   const where = hotspotWhere(organizationId, viewFlags);
@@ -296,6 +298,7 @@ export default async function HotspotsPage({
                   )}
                 </div>
                 <HotspotActions
+                  prices={prices}
                   hotspotId={selected.id}
                   keepQ={view.q}
                   keepPage={view.page}

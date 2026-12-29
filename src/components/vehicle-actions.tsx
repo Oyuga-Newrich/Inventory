@@ -209,6 +209,10 @@ function MoveForm({
     setQty("1");
   }, [productId]);
 
+  if (others.length === 0) {
+    return <p className="text-sm text-ink-soft">Add another vehicle before moving equipment.</p>;
+  }
+
   return (
     <form action={transferAction} className="grid gap-3">
       <Keep vehicle={vehicleId} />

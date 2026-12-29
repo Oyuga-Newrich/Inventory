@@ -15,6 +15,8 @@ import { TitleInput } from "@/components/title-input";
 import { Field } from "@/components/ui";
 import { dayFromKey, formatInvoiceAmount, formatMinute, isInvoiceJob } from "@/lib/jobs";
 import { JOB_KIND_LABEL, JOB_PRIORITY_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
+import { ChargePicker } from "@/components/charge-picker";
+import { chargePickOf, type JobChargeItem, type WorkPriceItem } from "@/lib/prices";
 
 export type DashboardJob = {
   id: string;
@@ -36,12 +38,12 @@ export type DashboardJob = {
   vehicleId: string | null;
   invoiceAmount: number;
   note: string;
+  charges: JobChargeItem[];
   items: { id: string; productId: string; productName: string; quantity: number; tracking: TrackingMode; onHand: number }[];
 };
 
 type CustomerOption = { id: string; name: string; accountNumber: string; location: string };
 type PersonOption = { id: string; name: string };
-type ProductOption = { id: string; name: string };
 
 const KINDS = ["INSTALLATION", "SUPPORT", "SURVEY", "PICKUP", "OUTAGE", "OTHER"] as const;
 
@@ -64,8 +66,9 @@ export function WeekJobs({
   customers = [],
   hosts = [],
   people = [],
-  products = [],
+  prices = [],
 }: {
+  prices?: WorkPriceItem[];
   today: string;
   earlierJobs: DashboardJob[];
   todayJobs: DashboardJob[];
@@ -74,7 +77,6 @@ export function WeekJobs({
   customers?: CustomerOption[];
   hosts?: PickHost[];
   people?: PersonOption[];
-  products?: ProductOption[];
 }) {
   const [open, setOpen] = useState<DashboardJob | null>(null);
   const [sheet, setSheet] = useState<JobSheetMode>("details");
@@ -116,6 +118,7 @@ export function WeekJobs({
       </div>
       {open ? (
         <JobSheet
+          prices={prices}
           job={asBoardJob(open)}
           week={open.day}
           who="all"
@@ -144,7 +147,7 @@ export function WeekJobs({
           customers={customers}
           hosts={hosts}
           people={people}
-          products={products}
+          prices={prices}
           onClose={() => setEditing(null)}
         />
       ) : null}
@@ -257,14 +260,14 @@ function EditJobDialog({
   customers,
   hosts,
   people,
-  products,
+  prices,
   onClose,
 }: {
   job: DashboardJob;
   customers: CustomerOption[];
   hosts: PickHost[];
   people: PersonOption[];
-  products: ProductOption[];
+  prices: WorkPriceItem[];
   onClose: () => void;
 }) {
   const [customerOptions, setCustomerOptions] = useState(customers);
@@ -272,7 +275,6 @@ function EditJobDialog({
   const [hotspotId, setHotspotId] = useState(job.hotspotId ?? "");
   const [contactPhone, setContactPhone] = useState(job.contactPhone);
   const [location, setLocation] = useState(job.location || job.place);
-  const [rows, setRows] = useState(job.items.map((item) => ({ key: item.id, productId: item.productId, quantity: String(item.quantity) })));
   const [addingCustomer, setAddingCustomer] = useState(false);
   const [savingCustomer, setSavingCustomer] = useState(false);
   const [customerError, setCustomerError] = useState("");
@@ -408,42 +410,7 @@ function EditJobDialog({
               options={[{ value: "", label: "Unassigned" }, ...people.map((person) => ({ value: person.id, label: person.name }))]}
             />
           </Field>
-          <div>
-            <p className="mb-1.5 text-sm font-medium">Equipment needed</p>
-            <div className="grid gap-2">
-              {rows.map((row) => (
-                <div key={row.key} className="flex items-center gap-2">
-                  <ChoiceField
-                    name="itemProductId"
-                    label="Equipment"
-                    value={row.productId}
-                    onChange={(next) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, productId: next } : item)))}
-                    className="min-w-0 flex-1"
-                    options={[{ value: "", label: "Choose a product" }, ...products.map((product) => ({ value: product.id, label: product.name }))]}
-                  />
-                  <input
-                    name="itemQuantity"
-                    type="number"
-                    min={1}
-                    value={row.quantity}
-                    onChange={(event) => setRows((current) => current.map((item) => (item.key === row.key ? { ...item, quantity: event.target.value } : item)))}
-                    className={`${controlClass} w-16 shrink-0`}
-                    aria-label="Quantity"
-                  />
-                  <button type="button" onClick={() => setRows((current) => current.filter((item) => item.key !== row.key))} className="text-sm text-ink-soft">
-                    Remove
-                  </button>
-                </div>
-              ))}
-            </div>
-            <button
-              type="button"
-              onClick={() => setRows((current) => [...current, { key: `row-${current.length}-${Date.now()}`, productId: "", quantity: "1" }])}
-              className="mt-2 text-sm text-pine"
-            >
-              + Add item
-            </button>
-          </div>
+          {isInvoiceJob(job.title) ? null : <ChargePicker prices={prices} initial={chargePickOf(job.charges)} />}
           <div className="flex justify-end gap-2">
             <button type="button" onClick={onClose} className={quietButton}>
               Cancel

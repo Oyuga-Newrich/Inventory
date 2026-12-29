@@ -78,7 +78,7 @@ export async function TechnicianVehicles({
     return <p className="text-sm text-ink-soft">The car you were in is no longer available. End the day and pick another.</p>;
   }
 
-  const [serials, balances, warehouses, warehouseSerials, warehouseBalances] = await Promise.all([
+  const [serials, balances, warehouses, warehouseSerials, warehouseBalances, others] = await Promise.all([
     prisma.serialUnit.findMany({
       where: { organizationId, vehicleId, status: { in: ["ON_VEHICLE", "TESTING"] } },
       include: { product: true },
@@ -97,6 +97,11 @@ export async function TechnicianVehicles({
     prisma.stockBalance.findMany({
       where: { organizationId, holderType: "WAREHOUSE", quantity: { gt: 0 } },
       include: { product: true },
+    }),
+    prisma.vehicle.findMany({
+      where: { organizationId, id: { not: vehicleId } },
+      select: { id: true, name: true, plate: true },
+      orderBy: { name: "asc" },
     }),
   ]);
 
@@ -137,6 +142,7 @@ export async function TechnicianVehicles({
       <TechnicianKit
         lines={lines}
         warehouses={warehouses.map((item) => ({ id: item.id, name: item.name }))}
+        others={others}
         vehicle={{
           id: vehicle.id,
           name: vehicle.name,

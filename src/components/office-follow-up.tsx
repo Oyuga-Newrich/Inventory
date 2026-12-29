@@ -3,7 +3,9 @@
 import { useState } from "react";
 import { createOfficeFollowUp } from "@/actions/jobs";
 import { ChoiceField } from "@/components/choice-field";
+import { InvoiceAmount } from "@/components/invoice-amount";
 import { JobFold } from "@/components/job-fold";
+import type { ChargePick, WorkPriceItem } from "@/lib/prices";
 import { SubmitButton } from "@/components/submit-button";
 import { TitleInput } from "@/components/title-input";
 import { Field, inputClass } from "@/components/ui";
@@ -18,7 +20,11 @@ export function OfficeFollowUp({
   today,
   tomorrow,
   defaultTime,
+  prices,
+  charges,
 }: {
+  prices: WorkPriceItem[];
+  charges?: ChargePick;
   jobId: string;
   products: Product[];
   seeded: Seed[];
@@ -61,9 +67,7 @@ export function OfficeFollowUp({
         ) : null}
         {purpose === "invoice" ? (
           <>
-            <Field label="Amount to invoice (KES)">
-              <input name="invoiceAmount" required inputMode="decimal" placeholder="1500" className={inputClass} />
-            </Field>
+            <InvoiceAmount prices={prices} charges={charges} />
             {billed ? <p className="rounded-md bg-paper px-3 py-2 text-sm text-ink-soft">Billed for: {billed}</p> : null}
             {seeded.map((item) => (
               <span key={item.productId}>

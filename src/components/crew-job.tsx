@@ -5,6 +5,7 @@ import { JobEquipmentPick } from "@/components/job-equipment-pick";
 import { OfficeFollowUp } from "@/components/office-follow-up";
 import { SubmitButton } from "@/components/submit-button";
 import { inputClass } from "@/components/ui";
+import type { ChargePick, WorkPriceItem } from "@/lib/prices";
 
 export function CrewJob({
   header,
@@ -16,8 +17,14 @@ export function CrewJob({
   today,
   tomorrow,
   defaultTime,
+  prices,
+  charges,
+  priceList,
   completed = false,
 }: {
+  prices: WorkPriceItem[];
+  charges?: ChargePick;
+  priceList?: ReactNode;
   header: ReactNode;
   job: {
     id: string;
@@ -93,8 +100,9 @@ export function CrewJob({
 
       <div className="grid gap-3">
         {completed ? null : (
-          <OfficeFollowUp jobId={job.id} products={products} seeded={seeded} today={today} tomorrow={tomorrow} defaultTime={defaultTime} />
+          <OfficeFollowUp prices={prices} charges={charges} jobId={job.id} products={products} seeded={seeded} today={today} tomorrow={tomorrow} defaultTime={defaultTime} />
         )}
+        {priceList}
         <CrewReschedule jobId={job.id} day={job.day} startMinute={job.startMinute} allowCancel={!completed} />
         {completed ? (
           <p className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">

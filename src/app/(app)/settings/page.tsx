@@ -5,6 +5,9 @@ import { Card, Empty, Field, Flash, PageHeader, inputClass } from "@/components/
 import { prisma } from "@/lib/db";
 import { requireUser } from "@/lib/session";
 import { SETTING_LISTS } from "@/lib/settings";
+import { WorkPriceSettings } from "@/components/work-price-settings";
+import { loadWorkPrices } from "@/lib/price-list";
+import { canManagePrices } from "@/lib/prices";
 
 export default async function SettingsPage({
   searchParams,
@@ -14,20 +17,29 @@ export default async function SettingsPage({
   const user = await requireUser();
   const params = await searchParams;
   if (user.role === "SYSTEM") redirect("/system");
-  if (user.role !== "ADMIN") redirect("/dashboard");
-  const options = await prisma.settingOption.findMany({
-    where: { organizationId: user.organizationId },
-    orderBy: { value: "asc" },
-  });
+  if (!canManagePrices(user.role)) redirect("/dashboard");
+  const admin = user.role === "ADMIN";
+  const [options, prices] = await Promise.all([
+    admin
+      ? prisma.settingOption.findMany({
+          where: { organizationId: user.organizationId },
+          orderBy: { value: "asc" },
+        })
+      : Promise.resolve([]),
+    loadWorkPrices(user.organizationId),
+  ]);
 
   return (
     <div className="grid gap-6">
       <PageHeader
         title="Settings"
-        description="Lists you add here become the dropdowns the rest of the company uses."
+        description={admin ? "Service charges and lists you add here are used by the rest of the company." : "Keep the service charges the rest of the company uses up to date."}
       />
       <Flash error={params.error} ok={params.ok} />
-      {SETTING_LISTS.map((list) => {
+      <Card title="Service charges">
+        <WorkPriceSettings key={prices.map((item) => `${item.id}:${item.name}:${item.price}:${item.awayPrice}:${item.unit}:${item.details}`).join("|")} prices={prices} />
+      </Card>
+      {(admin ? SETTING_LISTS : []).map((list) => {
         const values = options.filter((option) => option.kind === list.kind);
         return (
           <Card key={list.kind} title={list.title}>

@@ -192,6 +192,7 @@ export async function deleteCompany(formData: FormData) {
       await tx.movement.deleteMany({ where: { organizationId } });
       await tx.jobEquipment.deleteMany({ where: { organizationId } });
       await tx.jobItem.deleteMany({ where: { organizationId } });
+      await tx.jobCharge.deleteMany({ where: { organizationId } });
       await tx.job.deleteMany({ where: { organizationId } });
       await tx.serialUnit.deleteMany({ where: { organizationId } });
       await tx.stockBalance.deleteMany({ where: { organizationId } });
@@ -204,6 +205,7 @@ export async function deleteCompany(formData: FormData) {
       await tx.warehouse.deleteMany({ where: { organizationId } });
       await tx.product.deleteMany({ where: { organizationId } });
       await tx.settingOption.deleteMany({ where: { organizationId } });
+      await tx.workPrice.deleteMany({ where: { organizationId } });
       await tx.user.deleteMany({ where: { organizationId } });
       await tx.organization.delete({ where: { id: organizationId } });
     });

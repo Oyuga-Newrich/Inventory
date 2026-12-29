@@ -29,6 +29,7 @@ model Organization {
   jobs       Job[]
   vehicleStays VehicleStay[]
   pushSubscriptions PushSubscription[]
+  workPrices WorkPrice[]
 }
 
 model User {
@@ -257,6 +258,7 @@ model Job {
   movements      Movement[]
   items          JobItem[]
   equipment      JobEquipment[]
+  charges        JobCharge[]
 
   @@index([organizationId, scheduledOn])
   @@index([assigneeId])
@@ -335,6 +337,41 @@ model SettingOption {
 
   @@unique([organizationId, kind, value])
   @@index([organizationId, kind])
+}
+
+model WorkPrice {
+  id             String       @id @default(cuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Cascade)
+  name           String
+  price          Int
+  awayPrice      Int          @default(0)
+  unit           String       @default("each")
+  details        String       @default("")
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  jobCharges     JobCharge[]
+
+  @@unique([organizationId, name])
+  @@index([organizationId])
+}
+
+model JobCharge {
+  id             String     @id @default(cuid())
+  organizationId String
+  jobId          String
+  job            Job        @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  workPriceId    String?
+  workPrice      WorkPrice? @relation(fields: [workPriceId], references: [id], onDelete: SetNull)
+  name           String
+  unit           String     @default("each")
+  price          Int
+  quantity       Int
+  area           String     @default("local")
+
+  @@index([jobId])
+  @@index([workPriceId])
+  @@index([organizationId])
 }
 
 enum Role {

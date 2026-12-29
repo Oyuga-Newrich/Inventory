@@ -8,6 +8,9 @@ import { SubmitButton } from "@/components/submit-button";
 import { Flash, inputClass, JobFlash } from "@/components/ui";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
 import { prisma } from "@/lib/db";
+import { loadWorkPrices } from "@/lib/price-list";
+import { bothPrices, chargePickOf, toJobCharges } from "@/lib/prices";
+import { JobCharges } from "@/components/job-charges";
 import { callHref } from "@/lib/phone";
 import { dayFromKey, dayKeyFromDate, formatMinute, isInvoiceJob, shiftDayKey, todayKey } from "@/lib/jobs";
 import { startOfWorkDay } from "@/lib/workday";
@@ -190,9 +193,9 @@ function JobCard({ job, foreign = false }: { job: FieldJob; foreign?: boolean })
           {job.place ? ` · ${job.place}` : ""}
         </span>
         {job.contact ? <span className="mt-1 block text-sm text-ink-soft">Contact: {job.contact}</span> : null}
-        {job.status === "ON_SITE" && job.assigneeName ? (
+        {job.status === "ON_SITE" && (job.actorName || job.assigneeName) ? (
           <span className="mt-1 block text-sm text-ink-soft">
-            Started by {job.assigneeName.split(" ")[0]}
+            Started by {(job.actorName || job.assigneeName).split(" ")[0]}
             {job.plate ? ` · ${job.plate}` : ""}
           </span>
         ) : null}
@@ -242,11 +245,12 @@ async function Task({
       vehicle: true,
       items: { include: { product: true } },
       equipment: { include: { product: true, serial: true }, orderBy: { id: "asc" } },
+      charges: { orderBy: { id: "asc" } },
     },
   });
   if (!job) return <p className="text-sm text-ink-soft">That job is not in your company.</p>;
 
-  const [serials, balances, products] = await Promise.all([
+  const [serials, balances, products, prices] = await Promise.all([
     prisma.serialUnit.findMany({
       where: { organizationId: user.organizationId, vehicleId, status: "ON_VEHICLE" },
       include: { product: true },
@@ -260,6 +264,7 @@ async function Task({
       select: { id: true, name: true },
       orderBy: { name: "asc" },
     }),
+    loadWorkPrices(user.organizationId),
   ]);
   const onSerial = new Map<string, number>();
   for (const serial of serials) onSerial.set(serial.productId, (onSerial.get(serial.productId) ?? 0) + 1);
@@ -302,8 +307,26 @@ async function Task({
   ];
   const account = job.customer?.accountNumber || job.site?.customer.accountNumber || "";
   const who = [account || "No customer", place].filter(Boolean).join(" · ");
-  const currentStep = job.status === "DONE" ? "done" : job.status === "ON_SITE" || ready ? "install" : "equipment";
+  const currentStep =
+    job.status === "DONE" ? "done" : job.status === "ON_SITE" || (lines.length > 0 && ready) ? "install" : "equipment";
   const working = ours && (job.status === "ON_SITE" || job.status === "DONE");
+  const charges = toJobCharges(job.charges);
+  const priceFold =
+    prices.length > 0 ? (
+      <JobFold title="Service charges" hint="Check what work costs before advising the client">
+        <ul className="grid gap-2 text-sm">
+          {prices.map((item) => (
+            <li key={item.id} className="flex flex-wrap items-start justify-between gap-x-3">
+              <span className="min-w-0 break-words">{item.name}</span>
+              <span className="font-medium text-pine">{bothPrices(item)}</span>
+            </li>
+          ))}
+        </ul>
+        <Link href="/service-charges" className="mt-3 inline-flex min-h-11 items-center text-sm font-medium text-pine">
+          Work out a quote
+        </Link>
+      </JobFold>
+    ) : null;
   const header = (
     <section className="rounded-xl border border-line bg-card p-4">
       <div className="flex flex-wrap items-center gap-2">
@@ -318,11 +341,16 @@ async function Task({
       {contact && !account ? <p className="text-sm text-ink-soft">Contact: {contact}</p> : null}
       {job.status === "ON_SITE" || job.status === "DONE" ? (
         <p className="mt-1 text-sm text-ink-soft">
-          Started by {(job.assignee?.name || job.assigneeName || "a technician").split(" ")[0]}
+          Started by {((job.status === "ON_SITE" && job.actorName) || job.assignee?.name || job.assigneeName || "a technician").split(" ")[0]}
           {job.vehicle ? ` · ${job.vehicle.plate}` : ""}
         </p>
       ) : null}
       {!working && job.note ? <p className="mt-2 whitespace-pre-wrap text-sm text-ink-soft">{job.note}</p> : null}
+      {charges.length > 0 ? (
+        <div className="mt-3 rounded-md border border-line bg-paper p-3">
+          <JobCharges charges={charges} />
+        </div>
+      ) : null}
       <div className="mt-3 grid grid-cols-2 gap-2">
         {maps ? (
           <a href={maps} className="inline-flex min-h-11 items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">
@@ -366,7 +394,7 @@ async function Task({
       <Link href="/schedule" className="text-sm font-medium text-pine">
         ‹ Jobs
       </Link>
-      <JobSteps current={currentStep} />
+      <JobSteps current={currentStep} first={lines.length > 0 ? "Equipment" : "Scheduled"} />
       {working ? (
         <CrewJob
           header={header}
@@ -384,6 +412,9 @@ async function Task({
             detail: item.serial ? item.serial.serialNumber : `${item.quantity} × ${item.product.unit}`,
           }))}
           products={products}
+          prices={prices}
+          charges={chargePickOf(charges)}
+          priceList={priceFold}
           seeded={billedLines(job.equipment)}
           today={todayKey()}
           tomorrow={shiftDayKey(todayKey(), 1)}
@@ -392,23 +423,19 @@ async function Task({
       ) : (
         <>
           {header}
-          {job.status === "SCHEDULED" ? (
+          {job.status === "SCHEDULED" && lines.length > 0 ? (
             <section className="rounded-xl border border-line bg-card p-4">
               <h2 className="font-semibold">Equipment for this task</h2>
-              {lines.length === 0 ? (
-                <p className="mt-2 text-sm text-ink-soft">This job does not list equipment.</p>
-              ) : (
-                <ul className="mt-3 grid gap-2 text-sm">
-                  {lines.map((line) => (
-                    <li key={line.id} className="flex items-center justify-between gap-3">
-                      <span>{line.label}</span>
-                      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${line.on ? "bg-pine/15 text-pine" : "bg-amber/15 text-amber"}`}>
-                        {line.on ? "On board" : "Not on board"}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
+              <ul className="mt-3 grid gap-2 text-sm">
+                {lines.map((line) => (
+                  <li key={line.id} className="flex items-center justify-between gap-3">
+                    <span>{line.label}</span>
+                    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${line.on ? "bg-pine/15 text-pine" : "bg-amber/15 text-amber"}`}>
+                      {line.on ? "On board" : "Not on board"}
+                    </span>
+                  </li>
+                ))}
+              </ul>
             </section>
           ) : null}
 
@@ -456,6 +483,7 @@ async function Task({
           ) : null}
         </>
       )}
+      {working ? null : priceFold}
     </div>
   );
 }
@@ -477,6 +505,7 @@ type FieldJob = {
   place: string;
   assigneeId: string | null;
   assigneeName: string;
+  actorName: string;
   vehicleId: string | null;
   plate: string;
   itemCount: number;
@@ -536,6 +565,7 @@ async function toFieldJobs(
     location: string;
     assigneeId: string | null;
     assigneeName: string;
+    actorName: string;
     vehicleId: string | null;
     kind: import("@prisma/client").JobKind;
     customer: { accountNumber: string } | null;
@@ -584,6 +614,7 @@ async function toFieldJobs(
         place: placeLabel(job.location) || job.site?.name || job.hotspot?.name || "",
         assigneeId: job.assigneeId,
         assigneeName: job.assignee?.name || job.assigneeName,
+        actorName: job.actorName,
         vehicleId: job.vehicleId,
         plate: job.vehicle?.plate ?? "",
         itemCount: closed ? 0 : job.items.length,

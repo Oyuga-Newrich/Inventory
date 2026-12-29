@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { ScheduleJobForm } from "@/components/schedule-job-form";
+import type { WorkPriceItem } from "@/lib/prices";
 
 export function CustomerSchedule({
   customerId,
@@ -12,7 +13,9 @@ export function CustomerSchedule({
   people,
   location,
   contactPhone,
+  prices,
 }: {
+  prices: WorkPriceItem[];
   customerId: string;
   keepQ: string;
   keepSite: string;
@@ -36,6 +39,7 @@ export function CustomerSchedule({
       </button>
       {open ? (
         <ScheduleJobForm
+          prices={prices}
           people={people}
           location={location}
           contactPhone={contactPhone}

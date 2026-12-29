@@ -1,7 +1,10 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { completeJob, progressJob, rescheduleJob } from "@/actions/jobs";
+import { completeJob, progressJob, rescheduleJob, updateInvoiceAmount } from "@/actions/jobs";
+import { InvoiceAmount } from "@/components/invoice-amount";
+import { JobCharges } from "@/components/job-charges";
+import type { WorkPriceItem } from "@/lib/prices";
 import { callPhone } from "@/components/call-customer";
 import { JobMark } from "@/components/job-mark";
 import { SubmitButton } from "@/components/submit-button";
@@ -11,7 +14,7 @@ import { formatInvoiceAmount, formatMinute, isInvoiceJob } from "@/lib/jobs";
 import { JOB_KIND_LABEL, JOB_STATUS_LABEL } from "@/lib/labels";
 import type { BoardJob } from "@/components/jobs-board";
 
-export type JobSheetMode = "details" | "cancel" | "move" | "edit";
+export type JobSheetMode = "details" | "cancel" | "move" | "edit" | "amount";
 
 export function JobSheet({
   job,
@@ -29,7 +32,9 @@ export function JobSheet({
   onClose,
   extra,
   edit,
+  prices = [],
 }: {
+  prices?: WorkPriceItem[];
   job: BoardJob;
   week: string;
   who: string;
@@ -104,6 +109,24 @@ export function JobSheet({
               <SubmitButton tone="danger">Cancel job</SubmitButton>
             </div>
           </form>
+        ) : mode === "amount" ? (
+          <form action={updateInvoiceAmount} className="flex min-h-0 flex-1 flex-col">
+            <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
+            {returnTo === "/schedule" ? <input type="hidden" name="keep_job" value={job.id} /> : null}
+            <input type="hidden" name="jobId" value={job.id} />
+            <div className="grid min-h-0 gap-3 overflow-y-auto px-4 py-4 sm:px-5">
+              <InvoiceAmount prices={prices} initial={job.invoiceAmount} />
+              <Field label="Reason for the change (optional)">
+                <textarea name="reason" rows={2} maxLength={300} placeholder="Why the amount is changing" className={fieldClass} />
+              </Field>
+            </div>
+            <div className="flex items-center justify-end gap-2 border-t border-line bg-paper px-4 py-3 sm:px-5">
+              <button type="button" onClick={() => onMode("details")} className={quietButton}>
+                Back
+              </button>
+              <SubmitButton>Save amount</SubmitButton>
+            </div>
+          </form>
         ) : mode === "move" ? (
           <MoveJob job={job} returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} onBack={() => onMode("details")} />
         ) : (
@@ -113,8 +136,13 @@ export function JobSheet({
                 <Row label="When" value={when} />
                 <Row label="Customer" value={job.place ? `${customer} · ${job.place}` : customer} />
                 <Row label="Technician" value={job.assigneeName || "Unassigned"} />
-                <Row label="Equipment" value={equipment} />
+                {job.items.length > 0 || invoice ? <Row label="Equipment" value={equipment} /> : null}
               </dl>
+              {job.charges.length > 0 ? (
+                <div className="mt-3 rounded-md border border-line bg-paper p-3">
+                  <JobCharges charges={job.charges} />
+                </div>
+              ) : null}
               {job.contactPhone ? <p className="mt-3 text-sm text-ink-soft">Contact: {job.contactPhone}</p> : null}
               {job.note ? <p className="mt-3 whitespace-pre-wrap text-sm text-ink-soft">{job.note}</p> : null}
               {invoice && job.items.length > 0 ? <p className="mt-3 text-sm text-ink-soft">Recorded on the visit. Completing this does not take stock again.</p> : null}
@@ -145,6 +173,11 @@ export function JobSheet({
               {canPlan && openJob ? (
                 <button type="button" onClick={onEdit} className={quietButton}>
                   Edit
+                </button>
+              ) : null}
+              {canPlan && invoice && openJob ? (
+                <button type="button" onClick={() => onMode("amount")} className={quietButton}>
+                  Change amount
                 </button>
               ) : null}
               {canAct && invoice && openJob ? (

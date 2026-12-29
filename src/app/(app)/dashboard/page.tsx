@@ -7,6 +7,8 @@ import { TechnicianDay, type DayTask } from "@/components/technician-day";
 import { dayFromKey, dayKeyFromDate, formatMinute, shiftDayKey, todayKey, weekStartKey } from "@/lib/jobs";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
 import { displayNickname } from "@/lib/names";
+import { loadWorkPrices } from "@/lib/price-list";
+import { toJobCharges } from "@/lib/prices";
 import { JOB_KIND_LABEL, MOVEMENT_LABEL, actorLabel, formatWhen } from "@/lib/labels";
 import type { CurrentUser } from "@/lib/session";
 import { requireUser } from "@/lib/session";
@@ -56,6 +58,7 @@ export default async function DashboardPage({
     }),
   ]);
 
+  const prices = await loadWorkPrices(organizationId);
   const countStatus = (status: "IN_STOCK" | "ON_VEHICLE" | "TESTING" | "INSTALLED" | "HOTSPOT" | "RETIRED") =>
     serialGroups.filter((row) => row.status === status).reduce((sum, row) => sum + row._count, 0);
 
@@ -80,6 +83,7 @@ export default async function DashboardPage({
       />
       <Flash error={params.error} ok={params.ok} />
       <WeekJobs
+        prices={prices}
         today={schedule.today}
         earlierJobs={schedule.earlierJobs}
         todayJobs={schedule.todayJobs}
@@ -99,7 +103,6 @@ export default async function DashboardPage({
           location: hotspot.address || hotspot.name,
         }))}
         people={people}
-        products={products.map((product) => ({ id: product.id, name: product.name }))}
       />
       {products.length === 0 ? (
         <Card title="Start this company">
@@ -301,7 +304,8 @@ async function TechnicianDashboard({
     item.product.tracking === "SERIAL" ? (onSerial.get(item.productId) ?? 0) : (onQty.get(item.productId) ?? 0);
   const openForOthers = jobs.filter(
     (job) =>
-      Boolean(job.vehicleId && job.vehicleId !== vehicleId) || Boolean(job.assigneeId && !crewIds.has(job.assigneeId)),
+      Boolean(job.vehicleId && job.vehicleId !== vehicleId) ||
+      (job.vehicleId !== vehicleId && Boolean(job.assigneeId && !crewIds.has(job.assigneeId))),
   ).length;
   const tasks = [...jobs].sort(
     (a, b) =>
@@ -471,6 +475,7 @@ async function loadWeekJobs(organizationId: string, assigneeId?: string) {
       hotspot: { select: { name: true, hostName: true } },
       assignee: { select: { name: true } },
       items: { select: { id: true, quantity: true, productId: true, product: { select: { name: true, tracking: true } } } },
+      charges: { orderBy: { id: "asc" } },
     },
     orderBy: [{ scheduledOn: "asc" }, { startMinute: "asc" }, { createdAt: "asc" }],
   });
@@ -515,6 +520,7 @@ async function loadWeekJobs(organizationId: string, assigneeId?: string) {
     vehicleId: job.vehicleId,
     invoiceAmount: job.invoiceAmount,
     note: job.note,
+    charges: toJobCharges(job.charges),
     items: job.items.map((item) => ({
       id: item.id,
       productId: item.productId,

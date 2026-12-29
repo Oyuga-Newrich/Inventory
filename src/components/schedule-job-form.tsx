@@ -1,7 +1,9 @@
 "use client";
 
 import { createJob } from "@/actions/jobs";
+import { ChargePicker } from "@/components/charge-picker";
 import { ChoiceField } from "@/components/choice-field";
+import type { WorkPriceItem } from "@/lib/prices";
 import { SubmitButton } from "@/components/submit-button";
 import { TitleInput } from "@/components/title-input";
 import { Field, inputClass } from "@/components/ui";
@@ -13,8 +15,10 @@ export function ScheduleJobForm({
   people,
   location,
   contactPhone,
+  prices,
   onCancel,
 }: {
+  prices: WorkPriceItem[];
   hidden: React.ReactNode;
   people: { id: string; name: string }[];
   location: string;
@@ -60,6 +64,7 @@ export function ScheduleJobForm({
       <Field label="Contact number">
         <input name="contactPhone" defaultValue={contactPhone} className={inputClass} placeholder="07..." />
       </Field>
+      <ChargePicker prices={prices} />
       <div className="flex justify-end gap-2">
         <button type="button" onClick={onCancel} className="rounded-md border border-line bg-card px-3 py-2 text-sm text-ink">
           Cancel

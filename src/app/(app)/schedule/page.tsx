@@ -4,12 +4,14 @@ import { TechnicianSchedule } from "@/components/technician-schedule";
 import { prisma } from "@/lib/db";
 import { dayFromKey, dayKeyFromDate, parseDayKey, shiftDayKey, todayKey, weekStartKey } from "@/lib/jobs";
 import { placeLabel } from "@/lib/maps";
+import { loadWorkPrices } from "@/lib/price-list";
+import { chargePickFromQuery, toJobCharges } from "@/lib/prices";
 import { requireUser } from "@/lib/session";
 
 export default async function SchedulePage({
   searchParams,
 }: {
-  searchParams: Promise<{ error?: string; ok?: string; week?: string; day?: string; who?: string; view?: string; show?: string; job?: string; tab?: string; q?: string }>;
+  searchParams: Promise<{ error?: string; ok?: string; week?: string; day?: string; who?: string; view?: string; show?: string; job?: string; tab?: string; q?: string; charges?: string; area?: string }>;
 }) {
   const user = await requireUser();
   const params = await searchParams;
@@ -32,7 +34,7 @@ export default async function SchedulePage({
     OR: [{ name: { contains: q } }, { accountNumber: { contains: q } }, { phone: { contains: q } }],
   };
 
-  const [customers, hotspots, people, products, jobs, balances, serials, warehouses, vehicles, holderBalances, holderSerials] = await Promise.all([
+  const [customers, hotspots, people, jobs, balances, serials, warehouses, vehicles, holderBalances, holderSerials] = await Promise.all([
     prisma.customer.findMany({
       where: { organizationId },
       select: { id: true, name: true, accountNumber: true, location: true, sites: { take: 1, select: { name: true, address: true } } },
@@ -44,11 +46,6 @@ export default async function SchedulePage({
       orderBy: { name: "asc" },
     }),
     prisma.user.findMany({
-      where: { organizationId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
-    }),
-    prisma.product.findMany({
       where: { organizationId },
       select: { id: true, name: true },
       orderBy: { name: "asc" },
@@ -72,6 +69,7 @@ export default async function SchedulePage({
         hotspot: true,
         assignee: true,
         items: { include: { product: true } },
+        charges: { orderBy: { id: "asc" } },
       },
       orderBy: [{ scheduledOn: q ? "desc" : "asc" }, { startMinute: "asc" }, { createdAt: "asc" }],
       ...(q ? { take: 200 } : {}),
@@ -107,6 +105,7 @@ export default async function SchedulePage({
     }),
   ]);
 
+  const prices = await loadWorkPrices(organizationId);
   const quantityOnHand = new Map(balances.map((row) => [row.productId, row._sum.quantity ?? 0]));
   const serialOnHand = new Map(serials.map((row) => [row.productId, row._count._all]));
   const who = people.some((person) => person.id === params.who) ? params.who! : "all";
@@ -130,6 +129,7 @@ export default async function SchedulePage({
     vehicleId: job.vehicleId,
     invoiceAmount: job.invoiceAmount,
     note: job.note,
+    charges: toJobCharges(job.charges),
     items: job.items.map((item) => ({
       id: item.id,
       productId: item.productId,
@@ -144,6 +144,7 @@ export default async function SchedulePage({
     <div>
       <Flash error={params.error} ok={params.ok} />
       <JobsBoard
+        prices={prices}
         jobs={boardJobs}
         week={week}
         view={view}
@@ -168,8 +169,7 @@ export default async function SchedulePage({
           location: hotspot.address || hotspot.name,
         }))}
         people={people}
-        products={products}
-        sources={{ warehouses, vehicles, balances: holderBalances, serials: holderSerials }}
+        startCharges={chargePickFromQuery(params.charges, params.area)}        sources={{ warehouses, vehicles, balances: holderBalances, serials: holderSerials }}
       />
     </div>
   );

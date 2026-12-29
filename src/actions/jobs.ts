@@ -7,7 +7,8 @@ import { AppError } from "@/lib/errors";
 import { customerListQuery, hotspotListQuery, idFrom, noteFrom, optionalText, requiredText, returnPath, scheduleListQuery, serialIdsFrom } from "@/lib/form";
 import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, formatInvoiceAmount, isInvoiceJob, kindFrom, minuteFrom, priorityFrom, scheduledOnFrom, statusFrom, todayKey, weekStartKey } from "@/lib/jobs";
 import { isMatchable } from "@/lib/maps";
-import { openVehicleJob } from "@/lib/crew";
+import { openVehicleJob, sharesCrewJob } from "@/lib/crew";
+import { jobChargesFrom, priceBreakdown } from "@/lib/price-list";
 import { consumeJobQuantity, releaseJobQuantities, restoreJobQuantity, useFromWarehouse, useUpStock } from "@/lib/stock";
 import { notifyJobAssigned, notifyOfficeFromTechnician } from "@/lib/push";
 import { requireRole, type CurrentUser } from "@/lib/session";
@@ -37,7 +38,7 @@ export async function createJob(formData: FormData) {
       const location = requiredText(formData, "location", "Location", 300);
       const contactPhone = optionalText(formData, "contactPhone", 40);
       const assignee = await assigneeInCompany(user.organizationId, optionalUserId(formData));
-      const items = await itemsInCompany(user.organizationId, formData);
+      const charges = await jobChargesFrom(user.organizationId, formData);
       const job = await prisma.$transaction(async (tx) => {
         const created = await tx.job.create({
           data: {
@@ -54,7 +55,7 @@ export async function createJob(formData: FormData) {
             hotspotId,
             assigneeId: assignee.id,
             assigneeName: assignee.name,
-            items: { create: items.map((item) => ({ ...item, organizationId: user.organizationId })) },
+            charges: { create: charges },
           },
         });
         if (customerId) await rememberPlace(tx, user.organizationId, customerId, location);
@@ -92,7 +93,8 @@ export async function createOfficeFollowUp(formData: FormData) {
     const entered = noteFrom(formData);
     const invoiceAmount = purpose === "invoice" ? invoiceAmountFrom(formData) : 0;
     const items = await itemsInCompany(user.organizationId, formData);
-    const note = [`From “${source}”, sent by ${user.name}.`, entered].filter(Boolean).join("\n");
+    const breakdown = purpose === "invoice" ? await priceBreakdown(user.organizationId, formData, invoiceAmount) : "";
+    const note = [`From “${source}”, sent by ${user.name}.`, breakdown, entered].filter(Boolean).join("\n");
     const created = await prisma.job.create({
       data: {
         organizationId: user.organizationId,
@@ -119,6 +121,24 @@ export async function createOfficeFollowUp(formData: FormData) {
   }, scheduleListQuery(formData));
 }
 
+export async function updateInvoiceAmount(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "NOC"]);
+  const returnTo = returnPath(formData, "/schedule");
+  await runAction(returnTo, async () => {
+    const job = await openJob(user.organizationId, idFrom(formData, "jobId", "Job"));
+    if (!isInvoiceJob(job.title)) throw new AppError("Only an invoice has an amount");
+    if (job.status === "DONE" || job.status === "CANCELLED") throw new AppError("That invoice is already closed");
+    const invoiceAmount = invoiceAmountFrom(formData);
+    const breakdown = await priceBreakdown(user.organizationId, formData, invoiceAmount);
+    const reason = optionalText(formData, "reason", 300);
+    const before = formatInvoiceAmount(job.invoiceAmount) || "no amount";
+    const change = `Amount changed from ${before} to ${formatInvoiceAmount(invoiceAmount)} by ${user.name}${reason ? `: ${reason}` : "."}`;
+    const note = [job.note, change, breakdown].filter(Boolean).join("\n");
+    await prisma.job.update({ where: { id: job.id }, data: { invoiceAmount, note } });
+    return "Invoice amount updated";
+  }, scheduleListQuery(formData));
+}
+
 export async function updateJob(formData: FormData) {
   const user = await requireRole(["ADMIN", "STOREKEEPER", "NOC"]);
   const returnTo = returnPath(formData, "/schedule");
@@ -139,7 +159,7 @@ export async function updateJob(formData: FormData) {
       const location = requiredText(formData, "location", "Location", 300);
       const contactPhone = optionalText(formData, "contactPhone", 40);
       const assignee = await assigneeInCompany(user.organizationId, optionalUserId(formData));
-      const items = await itemsInCompany(user.organizationId, formData);
+      const charges = await jobChargesFrom(user.organizationId, formData);
       const siteId = job.site && customerId && job.site.customerId === customerId ? job.siteId : null;
       await prisma.$transaction(async (tx) => {
         await tx.job.update({
@@ -161,11 +181,11 @@ export async function updateJob(formData: FormData) {
           },
         });
         if (customerId) await rememberPlace(tx, user.organizationId, customerId, location);
-        await tx.jobItem.deleteMany({ where: { jobId: job.id } });
-        if (items.length > 0) {
-          await tx.jobItem.createMany({
-            data: items.map((item) => ({ ...item, organizationId: user.organizationId, jobId: job.id })),
-          });
+        if (!isInvoiceJob(job.title)) {
+          await tx.jobCharge.deleteMany({ where: { jobId: job.id, workPriceId: { not: null } } });
+          if (charges.length > 0) {
+            await tx.jobCharge.createMany({ data: charges.map((charge) => ({ ...charge, jobId: job.id })) });
+          }
         }
       });
       if (assignee.id && assignee.id !== job.assigneeId) {
@@ -242,7 +262,7 @@ export async function progressJob(formData: FormData) {
       const entered = noteFrom(formData);
       let note = entered;
       const onCrew = user.role === "TECHNICIAN" && Boolean(user.activeVehicleId) && job.vehicleId === user.activeVehicleId;
-      if (user.role === "TECHNICIAN" && job.assigneeId && job.assigneeId !== user.userId && !onCrew) {
+      if (user.role === "TECHNICIAN" && job.assigneeId && job.assigneeId !== user.userId && !(await sharesCrewJob(user, job))) {
         throw new AppError("That job is assigned to someone else");
       }
       if (next === "NOTE") {
@@ -372,7 +392,7 @@ export async function rescheduleJob(formData: FormData) {
     if (user.role === "TECHNICIAN") {
       const onCrew = Boolean(user.activeVehicleId) && job.vehicleId === user.activeVehicleId;
       const assignedHere = !job.assigneeId || job.assigneeId === user.userId;
-      if (!onCrew && !assignedHere) throw new AppError("That job is assigned to someone else");
+      if (!onCrew && !assignedHere && !(await sharesCrewJob(user, job))) throw new AppError("That job is assigned to someone else");
       if (job.status === "ON_SITE" && !onCrew) throw new AppError("That job is on another car");
     }
     const startMinute = minuteFrom(formData);

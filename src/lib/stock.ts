@@ -824,6 +824,18 @@ export async function transferStock(input: {
       if (units.length !== input.serialIds.length) {
         throw new AppError("One of those serial numbers is not in your company");
       }
+      const reserved = await tx.jobEquipment.findFirst({
+        where: {
+          organizationId: input.organizationId,
+          serialUnitId: { in: input.serialIds },
+          job: { status: "ON_SITE" },
+        },
+        select: { serialUnitId: true },
+      });
+      if (reserved) {
+        const unit = units.find((item) => item.id === reserved.serialUnitId);
+        throw new AppError(`${unit?.serialNumber ?? "That unit"} is on the job in progress. Remove it from the job first.`);
+      }
       for (const unit of units) {
         if ((unit.status !== "ON_VEHICLE" && unit.status !== "TESTING") || unit.vehicleId !== fromVehicle.id) {
           throw new AppError(`${unit.serialNumber} is not on that vehicle`);

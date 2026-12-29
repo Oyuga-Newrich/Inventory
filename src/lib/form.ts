@@ -17,6 +17,7 @@ export const RETURN_PATHS = new Set([
   "/company",
   "/settings",
   "/schedule",
+  "/service-charges",
   "/system",
 ]);
 

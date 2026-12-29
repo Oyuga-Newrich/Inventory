@@ -184,6 +184,14 @@ function iconPath(href: string) {
       </>
     );
   }
+  if (href === "/service-charges") {
+    return (
+      <>
+        <path d="M3 3.5h5.5l6.5 6.5-5 5L3.5 8.5z" strokeLinejoin="round" />
+        <circle cx="6.3" cy="6.3" r="0.9" fill="currentColor" stroke="none" />
+      </>
+    );
+  }
   if (href === "/products") {
     return (
       <>
