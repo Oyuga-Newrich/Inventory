@@ -9,6 +9,7 @@ import { JOB_TITLE_MAX, dayFromKey, dayKeyFromDate, formatInvoiceAmount, isInvoi
 import { isMatchable } from "@/lib/maps";
 import { openVehicleJob, sharesCrewJob } from "@/lib/crew";
 import { jobChargesFrom, priceBreakdown } from "@/lib/price-list";
+import { PRICE_LINES_MAX, PRICE_QUANTITY_MAX, chargeLines, chargesTotal, formatPrice } from "@/lib/prices";
 import { consumeJobQuantity, releaseJobQuantities, restoreJobQuantity, useFromWarehouse, useUpStock } from "@/lib/stock";
 import { notifyJobAssigned, notifyOfficeFromTechnician } from "@/lib/push";
 import { requireRole, type CurrentUser } from "@/lib/session";
@@ -75,50 +76,105 @@ export async function createJob(formData: FormData) {
   );
 }
 
-export async function createOfficeFollowUp(formData: FormData) {
+export async function addJobCharges(formData: FormData) {
   const user = await requireRole(["TECHNICIAN"]);
   const returnTo = returnPath(formData, "/schedule");
   await runAction(returnTo, async () => {
-    const job = await openJob(user.organizationId, idFrom(formData, "jobId", "Job"));
-    if (job.status !== "ON_SITE") throw new AppError("Start the job before sending this to the office");
-    const onCrew = Boolean(user.activeVehicleId) && job.vehicleId === user.activeVehicleId;
-    if (!onCrew && job.assigneeId !== user.userId) throw new AppError("You do not have access to this job");
-    const purpose = String(formData.get("purpose") ?? "");
-    if (purpose !== "invoice" && purpose !== "visit" && purpose !== "other") {
-      throw new AppError("Choose what the office should do");
+    const job = await crewJob(user, idFrom(formData, "jobId", "Job"));
+    if (isInvoiceJob(job.title)) throw new AppError("The office handles an invoice");
+    const adding = await jobChargesFrom(user.organizationId, formData);
+    if (adding.length === 0) throw new AppError("Add a service charge");
+    const existing = await prisma.jobCharge.findMany({ where: { jobId: job.id, organizationId: user.organizationId } });
+    let created = 0;
+    let total = chargesTotal(existing);
+    for (const charge of adding) {
+      const match = existing.find((row) => row.workPriceId === charge.workPriceId && row.area === charge.area);
+      if (match) {
+        if (match.quantity + charge.quantity > PRICE_QUANTITY_MAX) throw new AppError("That quantity is too large");
+        total += match.price * charge.quantity;
+      } else {
+        created += 1;
+        total += charge.price * charge.quantity;
+      }
     }
+    if (existing.length + created > PRICE_LINES_MAX) throw new AppError(`A job can list up to ${PRICE_LINES_MAX} service charges`);
+    await prisma.$transaction(async (tx) => {
+      for (const charge of adding) {
+        const match = existing.find((row) => row.workPriceId === charge.workPriceId && row.area === charge.area);
+        if (match) {
+          match.quantity += charge.quantity;
+          await tx.jobCharge.update({ where: { id: match.id }, data: { quantity: match.quantity } });
+        } else {
+          await tx.jobCharge.create({ data: { ...charge, jobId: job.id } });
+        }
+      }
+    });
+    const added = adding.map((charge) => `${charge.name} × ${charge.quantity}`).join(", ");
+    await tellOffice(user, job, "Charges to invoice", `Added ${added}. Total ${formatPrice(total)}`);
+    return "Charges sent to the office";
+  }, scheduleListQuery(formData));
+}
+
+export async function createInvoiceFromCharges(formData: FormData) {
+  const user = await requireRole(["ADMIN", "STOREKEEPER", "NOC"]);
+  const returnTo = returnPath(formData, "/schedule");
+  const query = scheduleListQuery(formData);
+  await runAction(returnTo, async () => {
+    const job = await openJob(user.organizationId, idFrom(formData, "jobId", "Job"));
+    if (isInvoiceJob(job.title)) throw new AppError("This is already an invoice");
+    if (job.status === "CANCELLED") throw new AppError("That job was cancelled");
+    const charges = await prisma.jobCharge.findMany({
+      where: { jobId: job.id, organizationId: user.organizationId },
+      orderBy: { id: "asc" },
+    });
+    if (charges.length === 0) throw new AppError("This job has no service charges");
     const source = job.title.trim() || "this job";
-    const custom = purpose === "other" ? requiredText(formData, "title", "Title", JOB_TITLE_MAX) : "";
-    const title = (purpose === "invoice" ? `Invoice · ${source}` : purpose === "visit" ? `Return visit · ${source}` : custom).slice(0, JOB_TITLE_MAX + 20);
-    const entered = noteFrom(formData);
-    const invoiceAmount = purpose === "invoice" ? invoiceAmountFrom(formData) : 0;
-    const items = await itemsInCompany(user.organizationId, formData);
-    const breakdown = purpose === "invoice" ? await priceBreakdown(user.organizationId, formData, invoiceAmount) : "";
-    const note = [`From “${source}”, sent by ${user.name}.`, breakdown, entered].filter(Boolean).join("\n");
-    const created = await prisma.job.create({
-      data: {
+    const title = `Invoice · ${source}`.slice(0, JOB_TITLE_MAX + 20);
+    const marker = `From “${source}”`;
+    const amount = chargesTotal(charges);
+    const listed = ["Work charged:", ...chargeLines(charges.map((charge) => ({ ...charge, area: charge.area === "away" ? "away" : "local" })))].join("\n");
+    const open = await prisma.job.findFirst({
+      where: {
         organizationId: user.organizationId,
         title,
-        kind: purpose === "visit" ? job.kind : "OTHER",
-        priority: purpose === "invoice" ? "HIGH" : "NORMAL",
-        scheduledOn: purpose === "visit" ? scheduledOnFrom(formData) : dayFromKey(todayKey()),
-        startMinute: purpose === "visit" ? minuteFrom(formData) : job.startMinute,
-        location: job.location,
-        contactName: job.contactName,
-        contactPhone: job.contactPhone,
-        note,
-        invoiceAmount,
+        status: { in: ["SCHEDULED", "ON_SITE"] },
         customerId: job.customerId,
-        siteId: job.siteId,
         hotspotId: job.hotspotId,
-        ...(items.length > 0
-          ? { items: { create: items.map((item) => ({ ...item, organizationId: user.organizationId })) } }
-          : {}),
+        siteId: job.siteId,
+        note: { startsWith: marker },
       },
+      orderBy: { createdAt: "desc" },
     });
-    await tellOffice(user, created, purpose === "invoice" ? "Invoice to complete" : purpose === "visit" ? "Return visit requested" : "Office request", purpose === "invoice" ? formatInvoiceAmount(invoiceAmount) : "");
-    return "Sent to the office";
-  }, scheduleListQuery(formData));
+    const note = [open ? `${marker}, updated by ${user.name}.` : `${marker}, created by ${user.name}.`, listed].filter(Boolean).join("\n");
+    const saved = open
+      ? await prisma.$transaction(async (tx) => {
+          await tx.jobCharge.deleteMany({ where: { jobId: open.id } });
+          await tx.jobCharge.createMany({ data: charges.map((charge) => chargeCopy(charge, open.id)) });
+          return tx.job.update({ where: { id: open.id }, data: { invoiceAmount: amount, note, priority: "HIGH" } });
+        })
+      : await prisma.job.create({
+          data: {
+            organizationId: user.organizationId,
+            title,
+            kind: "OTHER",
+            priority: "HIGH",
+            scheduledOn: dayFromKey(todayKey()),
+            startMinute: job.startMinute,
+            location: job.location,
+            contactName: job.contactName,
+            contactPhone: job.contactPhone,
+            note,
+            invoiceAmount: amount,
+            customerId: job.customerId,
+            siteId: job.siteId,
+            hotspotId: job.hotspotId,
+            charges: { create: charges.map((charge) => chargeCopy(charge)) },
+          },
+        });
+    query.set("job", saved.id);
+    query.set("week", weekStartKey(todayKey()));
+    return open ? "Invoice updated" : "Invoice created";
+  }, query);
 }
 
 export async function updateInvoiceAmount(formData: FormData) {
@@ -615,25 +671,18 @@ async function hotspotInCompany(organizationId: string, formData: FormData) {
   return hotspot.id;
 }
 
-async function itemsInCompany(organizationId: string, formData: FormData) {
-  const ids = formData.getAll("itemProductId").map((value) => String(value).trim());
-  const quantities = formData.getAll("itemQuantity").map((value) => String(value).trim());
-  const merged = new Map<string, number>();
-  for (let index = 0; index < ids.length; index += 1) {
-    if (!ids[index]) continue;
-    const quantity = Number(quantities[index]);
-    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10000) {
-      throw new AppError("Enter a quantity for each item");
-    }
-    merged.set(ids[index], (merged.get(ids[index]) ?? 0) + quantity);
-  }
-  if (merged.size > 12) throw new AppError("Add up to 12 items");
-  const items = [...merged].map(([productId, quantity]) => ({ productId, quantity }));
-  if (items.length === 0) return items;
-  const found = await prisma.product.findMany({
-    where: { organizationId, id: { in: items.map((item) => item.productId) } },
-    select: { id: true },
-  });
-  if (found.length !== items.length) throw new AppError("One of those products is not in your company");
-  return items;
+function chargeCopy(
+  charge: { organizationId: string; workPriceId: string | null; name: string; unit: string; price: number; quantity: number; area: string },
+  jobId?: string,
+) {
+  return {
+    organizationId: charge.organizationId,
+    ...(jobId ? { jobId } : {}),
+    workPriceId: charge.workPriceId,
+    name: charge.name,
+    unit: charge.unit,
+    price: charge.price,
+    quantity: charge.quantity,
+    area: charge.area,
+  };
 }

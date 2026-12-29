@@ -9,7 +9,7 @@ import { Flash, inputClass, JobFlash } from "@/components/ui";
 import { mapsHref, navigationPlace, placeLabel } from "@/lib/maps";
 import { prisma } from "@/lib/db";
 import { loadWorkPrices } from "@/lib/price-list";
-import { bothPrices, chargePickOf, toJobCharges } from "@/lib/prices";
+import { bothPrices, toJobCharges } from "@/lib/prices";
 import { JobCharges } from "@/components/job-charges";
 import { callHref } from "@/lib/phone";
 import { dayFromKey, dayKeyFromDate, formatMinute, isInvoiceJob, shiftDayKey, todayKey } from "@/lib/jobs";
@@ -250,7 +250,7 @@ async function Task({
   });
   if (!job) return <p className="text-sm text-ink-soft">That job is not in your company.</p>;
 
-  const [serials, balances, products, prices] = await Promise.all([
+  const [serials, balances, prices] = await Promise.all([
     prisma.serialUnit.findMany({
       where: { organizationId: user.organizationId, vehicleId, status: "ON_VEHICLE" },
       include: { product: true },
@@ -258,11 +258,6 @@ async function Task({
     prisma.stockBalance.findMany({
       where: { organizationId: user.organizationId, holderType: "VEHICLE", holderId: vehicleId, quantity: { gt: 0 } },
       include: { product: true },
-    }),
-    prisma.product.findMany({
-      where: { organizationId: user.organizationId },
-      select: { id: true, name: true },
-      orderBy: { name: "asc" },
     }),
     loadWorkPrices(user.organizationId),
   ]);
@@ -411,14 +406,8 @@ async function Task({
             name: item.product.name,
             detail: item.serial ? item.serial.serialNumber : `${item.quantity} × ${item.product.unit}`,
           }))}
-          products={products}
           prices={prices}
-          charges={chargePickOf(charges)}
-          priceList={priceFold}
-          seeded={billedLines(job.equipment)}
-          today={todayKey()}
-          tomorrow={shiftDayKey(todayKey(), 1)}
-          defaultTime={nairobiClock()}
+          area={charges[0]?.area ?? "local"}
         />
       ) : (
         <>
@@ -622,24 +611,6 @@ async function toFieldJobs(
       };
     })
     .sort((a, b) => a.day.localeCompare(b.day) || a.startMinute - b.startMinute || a.title.localeCompare(b.title));
-}
-
-function billedLines(equipment: { productId: string; quantity: number }[]) {
-  const totals = new Map<string, number>();
-  for (const item of equipment) totals.set(item.productId, (totals.get(item.productId) ?? 0) + item.quantity);
-  return [...totals].map(([productId, quantity]) => ({ productId, quantity }));
-}
-
-function nairobiClock() {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: "Africa/Nairobi",
-    hour: "2-digit",
-    minute: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(new Date());
-  const hour = parts.find((part) => part.type === "hour")?.value ?? "09";
-  const minute = parts.find((part) => part.type === "minute")?.value ?? "00";
-  return `${hour}:${minute}`;
 }
 
 function dayLabel(key: string) {

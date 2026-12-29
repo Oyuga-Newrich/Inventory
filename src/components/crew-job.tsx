@@ -1,30 +1,23 @@
 import type { ReactNode } from "react";
-import { completeJob, removeJobEquipment, saveJobNote } from "@/actions/jobs";
+import { addJobCharges, completeJob, removeJobEquipment, saveJobNote } from "@/actions/jobs";
+import { ChargePicker } from "@/components/charge-picker";
 import { CrewReschedule } from "@/components/crew-reschedule";
 import { JobEquipmentPick } from "@/components/job-equipment-pick";
-import { OfficeFollowUp } from "@/components/office-follow-up";
 import { SubmitButton } from "@/components/submit-button";
 import { inputClass } from "@/components/ui";
-import type { ChargePick, WorkPriceItem } from "@/lib/prices";
+import type { ServiceArea, WorkPriceItem } from "@/lib/prices";
 
 export function CrewJob({
   header,
   job,
   options,
   equipment,
-  products,
-  seeded,
-  today,
-  tomorrow,
-  defaultTime,
   prices,
-  charges,
-  priceList,
+  area = "local",
   completed = false,
 }: {
   prices: WorkPriceItem[];
-  charges?: ChargePick;
-  priceList?: ReactNode;
+  area?: ServiceArea;
   header: ReactNode;
   job: {
     id: string;
@@ -34,11 +27,6 @@ export function CrewJob({
   };
   options: { value: string; name: string; detail: string; quantity: boolean }[];
   equipment: { id: string; name: string; detail: string }[];
-  products: { id: string; name: string }[];
-  seeded: { productId: string; quantity: number }[];
-  today: string;
-  tomorrow: string;
-  defaultTime: string;
   completed?: boolean;
 }) {
   return (
@@ -99,10 +87,18 @@ export function CrewJob({
       </div>
 
       <div className="grid gap-3">
-        {completed ? null : (
-          <OfficeFollowUp prices={prices} charges={charges} jobId={job.id} products={products} seeded={seeded} today={today} tomorrow={tomorrow} defaultTime={defaultTime} />
+        {completed || prices.length === 0 ? null : (
+          <section className="rounded-xl border border-line bg-card p-4">
+            <form action={addJobCharges} className="grid min-w-0 gap-3">
+              <input type="hidden" name="returnTo" value="/schedule" />
+              <input type="hidden" name="keep_job" value={job.id} />
+              <input type="hidden" name="jobId" value={job.id} />
+              <ChargePicker prices={prices} initial={{ area, lines: [] }} label="Add a charge" />
+              <p className="text-sm text-ink-soft">The office is notified and can invoice the client.</p>
+              <SubmitButton className="w-full">Add charges</SubmitButton>
+            </form>
+          </section>
         )}
-        {priceList}
         <CrewReschedule jobId={job.id} day={job.day} startMinute={job.startMinute} allowCancel={!completed} />
         {completed ? (
           <p className="inline-flex min-h-11 w-full items-center justify-center rounded-md bg-pine px-4 text-sm font-medium text-white">

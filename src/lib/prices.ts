@@ -109,6 +109,15 @@ export function chargesTotal(charges: Pick<JobChargeItem, "price" | "quantity">[
   return charges.reduce((sum, charge) => sum + charge.price * charge.quantity, 0);
 }
 
+export function chargeLines(charges: Pick<JobChargeItem, "name" | "unit" | "price" | "quantity" | "area">[]) {
+  return charges.map((charge) => {
+    const unit = charge.unit.trim();
+    const count = unit && unit.toLowerCase() !== "each" ? `${charge.quantity} ${unit}` : `${charge.quantity}`;
+    const where = charge.area === "away" ? " (away)" : "";
+    return `${charge.name}${where}: ${count} × ${formatPrice(charge.price)} = ${formatPrice(charge.price * charge.quantity)}`;
+  });
+}
+
 export function chargeCount(charge: Pick<JobChargeItem, "unit" | "quantity">) {
   const unit = charge.unit.trim();
   return unit && unit.toLowerCase() !== "each" ? `${charge.quantity} ${unit} ×` : `${charge.quantity} ×`;

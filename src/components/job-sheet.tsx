@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { completeJob, progressJob, rescheduleJob, updateInvoiceAmount } from "@/actions/jobs";
+import { completeJob, createInvoiceFromCharges, progressJob, rescheduleJob, updateInvoiceAmount } from "@/actions/jobs";
 import { InvoiceAmount } from "@/components/invoice-amount";
 import { JobCharges } from "@/components/job-charges";
 import type { WorkPriceItem } from "@/lib/prices";
@@ -174,6 +174,13 @@ export function JobSheet({
                 <button type="button" onClick={onEdit} className={quietButton}>
                   Edit
                 </button>
+              ) : null}
+              {canPlan && !invoice && job.status !== "CANCELLED" && job.charges.length > 0 ? (
+                <form action={createInvoiceFromCharges}>
+                  <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
+                  <input type="hidden" name="jobId" value={job.id} />
+                  <SubmitButton>Create invoice</SubmitButton>
+                </form>
               ) : null}
               {canPlan && invoice && openJob ? (
                 <button type="button" onClick={() => onMode("amount")} className={quietButton}>
