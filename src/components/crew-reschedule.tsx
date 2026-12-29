@@ -28,7 +28,7 @@ export function CrewReschedule({
         <input type="hidden" name="keep_job" value={jobId} />
         <input type="hidden" name="jobId" value={jobId} />
         {allowCancel ? <input type="hidden" name="status" value="CANCELLED" /> : null}
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Date">
             <input name="scheduledOn" type="date" required defaultValue={day} className={inputClass} />
           </Field>

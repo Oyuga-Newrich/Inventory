@@ -27,7 +27,7 @@ export function RescheduleForm({
       <input type="hidden" name="returnTo" value={returnTo} />
       <input type="hidden" name="jobId" value={jobId} />
       <p className="text-sm font-medium">Reschedule</p>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Date">
           <input type="date" name="scheduledOn" required defaultValue={day} className={fieldClass} />
         </Field>

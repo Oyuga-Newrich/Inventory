@@ -27,7 +27,7 @@ export function ScheduleJobForm({
       <Field label="Title">
         <TitleInput placeholder="What needs doing" className={inputClass} />
       </Field>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Type">
           <ChoiceField name="kind" label="Type" defaultValue="SUPPORT" options={JOB_KINDS.map((kind) => ({ value: kind, label: JOB_KIND_LABEL[kind] }))} />
         </Field>
@@ -43,7 +43,7 @@ export function ScheduleJobForm({
           />
         </Field>
       </div>
-      <div className="grid grid-cols-2 gap-3">
+      <div className="grid gap-3 sm:grid-cols-2">
         <Field label="Date">
           <input type="date" name="scheduledOn" required defaultValue={nairobiToday()} className={inputClass} />
         </Field>

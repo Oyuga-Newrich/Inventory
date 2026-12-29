@@ -56,15 +56,15 @@ export function JobSheet({
   const equipment = job.items.length === 0 ? "None required" : job.items.map((item) => `${item.quantity} × ${item.productName}`).join(", ");
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-3 sm:px-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="flex max-h-[90vh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-card text-ink shadow-xl"
+        className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-line bg-card text-ink shadow-xl"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 px-5 pt-5">
+        <div className="flex items-start justify-between gap-3 px-4 pt-4 sm:px-5 sm:pt-5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full bg-pine/15 px-2.5 py-0.5 text-xs font-medium text-pine">{JOB_KIND_LABEL[job.kind]}</span>
             <span className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${statusTone(job.status)}`}>{JOB_STATUS_LABEL[job.status]}</span>
@@ -77,16 +77,16 @@ export function JobSheet({
             </svg>
           </button>
         </div>
-        <h2 className="break-words px-5 pt-3 text-lg font-semibold leading-snug">{title}</h2>
+        <h2 className="break-words px-4 pt-3 text-lg font-semibold leading-snug sm:px-5">{title}</h2>
 
         {mode === "edit" ? (
-          <div className="min-h-0 overflow-y-auto px-5 py-4">{edit}</div>
+          <div className="min-h-0 overflow-y-auto px-4 sm:px-5 py-4">{edit}</div>
         ) : mode === "cancel" ? (
           <form action={progressJob} className="flex min-h-0 flex-1 flex-col">
             <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
             <input type="hidden" name="jobId" value={job.id} />
             <input type="hidden" name="status" value="CANCELLED" />
-            <div className="min-h-0 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 overflow-y-auto px-4 sm:px-5 py-4">
               <div className="rounded-xl bg-danger/10 px-4 py-3">
                 <p className="font-medium text-danger">Cancel this job?</p>
                 <p className="mt-1 text-sm text-danger">The customer is not notified automatically. Booked stock goes back to the warehouse.</p>
@@ -97,7 +97,7 @@ export function JobSheet({
                 </div>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2 border-t border-line bg-paper px-5 py-3">
+            <div className="flex items-center justify-end gap-2 border-t border-line bg-paper px-4 sm:px-5 py-3">
               <button type="button" onClick={() => onMode("details")} className={quietButton}>
                 Keep job
               </button>
@@ -108,7 +108,7 @@ export function JobSheet({
           <MoveJob job={job} returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} onBack={() => onMode("details")} />
         ) : (
           <>
-            <div className="min-h-0 overflow-y-auto px-5 py-4">
+            <div className="min-h-0 overflow-y-auto px-4 sm:px-5 py-4">
               <dl className="grid gap-2 text-sm">
                 <Row label="When" value={when} />
                 <Row label="Customer" value={job.place ? `${customer} · ${job.place}` : customer} />
@@ -129,7 +129,7 @@ export function JobSheet({
               ) : null}
               {extra ? <div className="mt-4">{extra}</div> : null}
             </div>
-            <div className="flex flex-wrap items-center gap-2 border-t border-line bg-paper px-5 py-3">
+            <div className="flex flex-wrap items-center gap-2 border-t border-line bg-paper px-4 sm:px-5 py-3">
               {canPlan && openJob ? (
                 <button type="button" onClick={() => onMode("cancel")} className="mr-auto text-sm font-medium text-danger">
                   Cancel job
@@ -201,9 +201,9 @@ function MoveJob({
     <form action={rescheduleJob} className="flex min-h-0 flex-1 flex-col">
       <Keep returnTo={returnTo} week={week} who={who} view={view} show={show} q={q} />
       <input type="hidden" name="jobId" value={job.id} />
-      <div className="grid min-h-0 gap-3 overflow-y-auto px-5 py-4">
+      <div className="grid min-h-0 gap-3 overflow-y-auto px-4 sm:px-5 py-4">
         <p className="text-sm font-medium">Move this job</p>
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Date">
             <input type="date" name="scheduledOn" required defaultValue={job.day} className={fieldClass} />
           </Field>
@@ -215,7 +215,7 @@ function MoveJob({
           <textarea name="reason" required rows={3} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Why this job is moving" className={fieldClass} />
         </Field>
       </div>
-      <div className="flex items-center justify-end gap-2 border-t border-line bg-paper px-5 py-3">
+      <div className="flex items-center justify-end gap-2 border-t border-line bg-paper px-4 sm:px-5 py-3">
         <button type="button" onClick={onBack} className={quietButton}>
           Back
         </button>

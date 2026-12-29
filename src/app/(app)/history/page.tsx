@@ -109,7 +109,7 @@ export default async function HistoryPage({
         }
       />
       <Flash error={params.error} ok={params.ok} />
-      <div className="mb-3 flex gap-2 overflow-x-auto pb-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="mb-3 flex flex-wrap gap-2">
         {FILTERS.map((filter) => (
           <Link
             key={filter.id}

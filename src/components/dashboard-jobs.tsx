@@ -184,17 +184,17 @@ function JobColumn({
             return (
               <li key={job.id}>
                 <button type="button" onClick={() => onOpen(job)} className={`block w-full rounded-md border-l-4 px-2 py-2 text-left hover:bg-paper ${attentionClass(job) || "border-l-transparent"}`}>
-                  <span className="flex items-start justify-between gap-3">
+                  <span className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                     <span className="min-w-0">
                       <span className="flex flex-wrap items-center gap-2 font-medium">
                         <JobMark title={job.title} priority={job.priority} status={job.status} />
                         {job.invoiceAmount > 0 ? <span className="font-semibold">{formatInvoiceAmount(job.invoiceAmount)}</span> : null}
-                        <span>
+                        <span className="break-words [overflow-wrap:anywhere]">
                           {showDay ? `${weekdayLabel(job.day)} ` : ""}
                           {formatMinute(job.startMinute)} {job.title || JOB_KIND_LABEL[job.kind]}
                         </span>
                       </span>
-                      <span className="mt-0.5 block text-xs text-ink-soft">
+                      <span className="mt-0.5 block break-words text-xs text-ink-soft [overflow-wrap:anywhere]">
                         {JOB_KIND_LABEL[job.kind]} · {detail}
                       </span>
                     </span>
@@ -340,12 +340,12 @@ function EditJobDialog({
   }
 
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-3 sm:px-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label="Edit job"
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-4 text-ink shadow-xl sm:p-5"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <h2 className="text-base font-semibold">Edit job</h2>
@@ -355,7 +355,7 @@ function EditJobDialog({
           <Field label="Title">
             <TitleInput defaultValue={job.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
           </Field>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Type">
               <ChoiceField name="kind" label="Type" defaultValue={job.kind} options={KINDS.map((kind) => ({ value: kind, label: JOB_KIND_LABEL[kind] }))} />
             </Field>
@@ -377,7 +377,7 @@ function EditJobDialog({
             <div className="grid gap-2 rounded-md border border-line bg-paper p-3">
               <p className="text-sm font-medium">New customer</p>
               <input value={customerName} onChange={(event) => setCustomerName(event.target.value)} placeholder="Name" aria-label="Customer name" className={fieldClass} autoFocus />
-              <div className="grid grid-cols-2 gap-2">
+              <div className="grid gap-2 sm:grid-cols-2">
                 <input value={accountNumber} onChange={(event) => setAccountNumber(event.target.value)} placeholder="Account number" aria-label="Account number" className={fieldClass} />
                 <input value={customerPhone} onChange={(event) => setCustomerPhone(event.target.value)} placeholder="Phone" aria-label="Phone" className={fieldClass} />
               </div>
@@ -389,7 +389,7 @@ function EditJobDialog({
               </div>
             </div>
           ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Date">
               <input type="date" name="scheduledOn" required defaultValue={job.day} className={fieldClass} />
             </Field>
@@ -460,7 +460,7 @@ function StatusPill({ status, short }: { status: keyof typeof JOB_STATUS_LABEL; 
   const shortOnStock = short && status !== "DONE" && status !== "CANCELLED";
   const label = shortOnStock ? "Short on stock" : JOB_STATUS_LABEL[status];
   const tone = shortOnStock ? "border-amber/40 text-amber" : status === "DONE" || status === "ON_SITE" ? "border-pine/40 text-pine" : "border-line text-ink-soft";
-  return <span className={`shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
+  return <span className={`w-fit shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
 }
 
 function weekdayLabel(key: string) {

@@ -360,7 +360,7 @@ export function JobsBoard({
             ) : (
               listed.map((job) => (
                 <li key={job.id} className="border-t border-line first:border-t-0">
-                  <button type="button" onClick={() => showJob(job)} className={`flex w-full items-start justify-between gap-3 border-l-4 px-4 py-3 text-left ${attentionClass(job) || "border-l-transparent"}`}>
+                  <button type="button" onClick={() => showJob(job)} className={`flex w-full flex-col gap-2 border-l-4 px-4 py-3 text-left sm:flex-row sm:items-start sm:justify-between sm:gap-3 ${attentionClass(job) || "border-l-transparent"}`}>
                     <span className="min-w-0">
                       <span className="block text-xs text-ink-soft">
                         {whenLabel(job.day)} {formatMinute(job.startMinute)}
@@ -634,7 +634,7 @@ function JobForm({
             <Field label={draft === "new" ? "Title" : "Description"}>
               <TitleInput defaultValue={draft === "new" ? "" : draft.title} placeholder="e.g. Client requesting extra router" className={fieldClass} />
             </Field>
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Type">
                 <ChoiceField
                   name="kind"
@@ -689,7 +689,7 @@ function JobForm({
                   className={fieldClass}
                   autoFocus
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid gap-2 sm:grid-cols-2">
                   <input
                     value={accountNumber}
                     onChange={(event) => setAccountNumber(event.target.value)}
@@ -713,7 +713,7 @@ function JobForm({
                 </div>
               </div>
             ) : null}
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Date">
                 <input type="date" name="scheduledOn" required defaultValue={draft === "new" ? today : draft.day} className={fieldClass} />
               </Field>
@@ -973,7 +973,7 @@ function StatusPill({ status, short }: { status: JobStatus; short: boolean }) {
       : status === "DONE" || status === "ON_SITE"
         ? "border-pine/40 text-pine"
         : "border-line text-ink-soft";
-  return <span className={`inline-flex rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
+  return <span className={`inline-flex w-fit shrink-0 rounded-full border px-2.5 py-0.5 text-xs ${tone}`}>{label}</span>;
 }
 
 function StatusText({ status, short }: { status: JobStatus; short: boolean }) {
@@ -1023,12 +1023,12 @@ function NavButton({ href, label, children }: { href: string; label: string; chi
 
 function Dialog({ title, onClose, children }: { title: string; onClose: () => void; children: React.ReactNode }) {
   return (
-    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-4" onMouseDown={onClose}>
+    <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/50 px-3 sm:px-4" onMouseDown={onClose}>
       <div
         role="dialog"
         aria-modal="true"
         aria-label={title}
-        className="max-h-[90vh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-5 text-ink shadow-xl"
+        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-line bg-card p-4 text-ink shadow-xl sm:p-5"
         onMouseDown={(event) => event.stopPropagation()}
       >
         <h2 className="break-words text-base font-semibold">{title}</h2>
