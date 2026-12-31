@@ -149,7 +149,7 @@ export async function createInvoiceFromCharges(formData: FormData) {
     const saved = open
       ? await prisma.$transaction(async (tx) => {
           await tx.jobCharge.deleteMany({ where: { jobId: open.id } });
-          await tx.jobCharge.createMany({ data: charges.map((charge) => chargeCopy(charge, open.id)) });
+          await tx.jobCharge.createMany({ data: charges.map((charge) => ({ ...chargeCopy(charge), jobId: open.id })) });
           return tx.job.update({ where: { id: open.id }, data: { invoiceAmount: amount, note, priority: "HIGH" } });
         })
       : await prisma.job.create({

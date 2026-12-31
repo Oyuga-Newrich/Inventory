@@ -4,7 +4,7 @@ import { join } from "node:path";
 export const dynamic = "force-dynamic";
 
 function appVersion() {
-  if (process.env.NODE_ENV !== "production") return "dev";
+  if (process.env.NODE_ENV !== "production") return process.env.KODI_DEV_BOOT || "dev";
   try {
     return readFileSync(join(process.cwd(), ".next", "BUILD_ID"), "utf8").trim() || "unknown";
   } catch {

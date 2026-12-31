@@ -11,13 +11,16 @@ const keyPath = path.join(dir, "dev-key.pem");
 const certPath = path.join(dir, "dev-cert.pem");
 
 function lanIps() {
-  const ips = new Set(["127.0.0.1"]);
-  for (const entries of Object.values(networkInterfaces())) {
+  const office = [];
+  const extra = [];
+  for (const [name, entries] of Object.entries(networkInterfaces())) {
+    const officeAdapter = /ethernet|wi-?fi|wlan|wireless/i.test(name);
     for (const entry of entries ?? []) {
-      if (entry.family === "IPv4" && !entry.internal) ips.add(entry.address);
+      if (entry.family !== "IPv4" || entry.internal) continue;
+      (officeAdapter ? office : extra).push(entry.address);
     }
   }
-  return [...ips];
+  return { office, extra, all: ["127.0.0.1", ...office, ...extra] };
 }
 
 function certCovers(ips) {
@@ -32,7 +35,8 @@ function certCovers(ips) {
   }
 }
 
-const ips = lanIps();
+const addresses = lanIps();
+const ips = addresses.all;
 if (!certCovers(ips)) {
   mkdirSync(dir, { recursive: true });
   const san = ["DNS=localhost", ...ips.map((ip) => `IPAddress=${ip}`)].join("&");
@@ -43,7 +47,13 @@ if (!certCovers(ips)) {
   );
 }
 
-const phone = ips.find((ip) => ip !== "127.0.0.1");
+function phoneRank(address) {
+  if (address.startsWith("169.254.")) return 3;
+  if (address.startsWith("192.168.0.") || address.startsWith("10.")) return 0;
+  if (address.startsWith("192.168.")) return 1;
+  return 2;
+}
+const phone = [...addresses.office, ...addresses.extra].sort((a, b) => phoneRank(a) - phoneRank(b))[0];
 if (phone) {
   console.log(`Phone: https://${phone}:3000`);
 }
@@ -59,7 +69,15 @@ const child = spawn(
     "--experimental-https-cert",
     certPath,
   ],
-  { cwd: root, stdio: "inherit" },
+  {
+    cwd: root,
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      NODE_TLS_REJECT_UNAUTHORIZED: "0",
+      KODI_DEV_BOOT: String(Date.now()),
+    },
+  },
 );
 
 child.on("exit", (code, signal) => {

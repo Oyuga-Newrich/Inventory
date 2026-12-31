@@ -65,9 +65,13 @@ export function RegisterServiceWorker() {
       };
       document.addEventListener("visibilitychange", onVisible);
       window.addEventListener("pageshow", onVisible);
+      const timer = window.setInterval(() => {
+        void checkVersion();
+      }, 20000);
       cleanup = () => {
         document.removeEventListener("visibilitychange", onVisible);
         window.removeEventListener("pageshow", onVisible);
+        window.clearInterval(timer);
       };
     })().catch(() => {});
 
